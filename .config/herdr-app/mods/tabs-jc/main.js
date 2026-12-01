@@ -148,7 +148,7 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
-    this.syncPanel(space, panel, body, [...enabled, "pr", "watch", "ci", "journal"]);
+    this.syncPanel(space, panel, body, [...enabled, "pr", "watch", "ci", "journal", "ardoise"]);
     // Icon only: three labels took a lot of the tab bar.
     // badge: a count (urgent, in the alert color) or a bare dot (something new, nothing to act on).
     const panelButton = (id, icon, label, badge = 0, dot = false) => {
@@ -183,6 +183,7 @@ export default class Tabs extends View {
       .child(panelButton("watch", "mods/tabs-jc/watch.svg", "Surveillance des PR"))
       .child(panelButton("ci", "mods/tabs-jc/ci.svg", "CI des branches longues"))
       .child(panelButton("journal", "mods/tabs-jc/journal.svg", journalTip, urgent, unreadLines > 0))
+      .child(panelButton("ardoise", "mods/tabs-jc/ardoise.svg", "Ardoise"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-jc/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-jc/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-jc/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

@@ -8,6 +8,7 @@ Clone du mod `tabs` de Herdr (version 0.1.15, voir `cloned_from` dans `mod.json`
 - Un bouton « Surveillance des PR » (`watch.svg`, le tracé `activity` de Lucide) juste après, sur le bloc `watch` (le mod `pr` avec `view: watch`), même mécanique ; `⌘⇧U` (`tabs-jc.panel:watch`). L'ouvrir ainsi écrit `shared("watch-focus")` (l'heure) pour que la liste prenne le clavier ; une restauration par `syncPanel` ne l'écrit pas.
 - Un bouton « CI des branches longues » (`ci.svg`, le `circle-play` de Lucide) après Surveillance, sur le bloc `ci` (le mod `pr` avec `view: ci`), même mécanique ; `⌘⇧I` (`tabs-jc.panel:ci`).
 - Un bouton « Journal » (`journal.svg`) juste après, sur le mod `journal`, même mécanique. Sa pastille, en rouge (`t.blocked`), compte les lignes non lues qui demandent d'agir : les numéros de `shared("journal-urgent")` après le marqueur `shared("journal-read")` (tous si le fichier est plus court que le marqueur, la règle de `unread()` de `mods/journal/model.js`). Au-delà de 99 elle affiche « 99+ ». Des non-lues sans rien à traiter donnent un simple point. L'infobulle dit les deux nombres (« Journal : 1 à traiter sur 9 non lues »). Les lignes écrites avant `journal-urgent` ne comptent pas.
+- Un bouton « Ardoise » (`ardoise.svg`) après Journal, sur le mod `ardoise` (tâches du jour d'Ardoise), même mécanique, sans pastille. `⌘⇧A` (`tabs-jc.panel:ardoise` dans `keys.json`) fait le même bascule.
 - Les boutons du panneau n'affichent plus que leur icône (le libellé passe en infobulle et en `accessibility_label`) : trois libellés prenaient trop de place dans la barre.
 - Les icônes de fenêtre Windows (`win-*.svg`) pointent vers `mods/tabs-jc/` au lieu de `mods/tabs/`.
 
@@ -15,13 +16,13 @@ Le reste est l'original : renommer au double-clic, glisser pour déplacer, molet
 
 ## Le bouton PR
 
-Files et Changes ne s'affichent que s'ils sont dans `workspace.panels` (réglé dans Settings). Les boutons PR et Journal, eux, sont toujours là : Settings ne connaît que Files et Changes, donc `pr` et `journal` ne sont jamais dans cette liste.
+Files et Changes ne s'affichent que s'ils sont dans `workspace.panels` (réglé dans Settings). Les boutons PR, Journal et Ardoise, eux, sont toujours là : Settings ne connaît que Files et Changes, donc `pr`, `journal` et `ardoise` ne sont jamais dans cette liste.
 
 Un clic fait `layout.select` sur la pile `panel-body` (enfant `pr`) puis `layout.show` sur `panel`. `⌘⇧R` fait pareil : `keys.json` envoie `tabs-jc.panel:pr` au mod, que `nextCommand()` reçoit dans `togglePanel`. Le layout `jc` doit donc avoir un enfant `pr` dans `panel-body` qui monte le mod `pr` ; c'est le cas aujourd'hui. Avec un autre layout sans cet enfant, le bouton ne ferait rien d'utile (non vérifié).
 
 ## Le panneau mémorisé par space
 
-Cette mémoire vient de l'original (`syncPanel`), elle n'est pas propre au clone. Le clone y ajoute seulement `pr`, `watch`, `ci` et `journal` à la liste des panneaux reconnus, pour qu'un panneau PR ou Journal soit lui aussi restauré.
+Cette mémoire vient de l'original (`syncPanel`), elle n'est pas propre au clone. Le clone y ajoute seulement `pr`, `watch`, `ci`, `journal` et `ardoise` à la liste des panneaux reconnus, pour qu'un panneau PR, Journal ou Ardoise soit lui aussi restauré.
 
 À chaque rendu, `syncPanel` compare le space actif à celui du rendu précédent :
 
@@ -40,10 +41,11 @@ En cas de `main.js.conflict` : reporter à la main les changements dans `main.js
 
 | Fichier | Rôle |
 |---|---|
-| `main.js` | Le mod, original + boutons PR et Journal, boutons en icône seule |
+| `main.js` | Le mod, original + boutons PR, Journal et Ardoise, boutons en icône seule |
 | `mod.json` | `cloned_from` : ce que `herdr-upstream` lit pour trouver l'original |
 | `pull-request.svg` | Icône du bouton PR, ajoutée par le clone |
 | `journal.svg` | Icône du bouton Journal, ajoutée par le clone |
+| `ardoise.svg` | Icône du bouton Ardoise, ajoutée par le clone |
 | `win-*.svg` | Boutons de fenêtre sous Windows, copiés de l'original |
 | `gpui-kit.d.ts`, `jsconfig.json` | Écrits par Herdr, ne pas committer |
 

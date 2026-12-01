@@ -62,7 +62,8 @@
     "cmd-shift-o": "mod.open:projects",
     "cmd-shift-r": "tabs-jc.panel:pr",
     "cmd-shift-u": "tabs-jc.panel:watch",
-    "cmd-shift-i": "tabs-jc.panel:ci"
+    "cmd-shift-i": "tabs-jc.panel:ci",
+    "cmd-shift-a": "tabs-jc.panel:ardoise"
   },
   "terminal": {
     "cmd-f": "terminal.search",

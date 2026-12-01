@@ -21,13 +21,14 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 
 ```
 ┌─────────────┬───────────────────────────────────────────┬───────────┐
-│ Spaces      │ tabs …  +  [Files][Changes][PR][Surv][Jal]│           │
+│ Spaces      │ tabs … + [Files][Chg][PR][Surv][Jal][Ard] │           │
 │             ├───────────────────────────────────────────┤  panneau  │
 │             │                                           │  latéral  │
 │─────────────│          tab courant (ses panes)          │ (Files /  │
 │ Agents      │                                           │ Changes / │
 │             │                                           │ PR / Surv │
-│             │                                           │ / Jal)    │
+│             │                                           │ / Jal /   │
+│             │                                           │ Ardoise)  │
 ├─────────────┴───────────────────────────────────────────┴───────────┤
 │ branche · N agents · N t'attendent · N PR à toi :8080 ⌘⇧P commandes │
 └─────────────────────────────────────────────────────────────────────┘
@@ -35,7 +36,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 
 - **Sidebar** (`⌘B` pour la replier) : les spaces (`spaces-jc`, avec l'icône JetBrains du dépôt quand il en a une ; le bouton dossier de son en-tête ouvre `projects`), puis les agents de tous les spaces. Glisser un space le réordonne.
 - **Barre d'onglets** (`tabs-jc`) : double-clic sur un tab pour le renommer, glisser pour le déplacer, `+` ouvre le menu « nouveau » (terminal, agent, space).
-- **Panneau latéral** : les boutons à droite des tabs l'ouvrent sur Files, Changes, Pull request, Surveillance des PR, CI des branches longues ou Journal ; recliquer le referme. Il est mémorisé **par space**.
+- **Panneau latéral** : les boutons à droite des tabs l'ouvrent sur Files, Changes, Pull request, Surveillance des PR, CI des branches longues, Journal ou Ardoise ; recliquer le referme. Il est mémorisé **par space**.
 - **Barre d'état** (`status-jc`) : la machine pour un space distant, la branche, le nombre d'agents et combien t'attendent, « N PR à toi » (en violet, comme « à toi » dans le panneau PR ; clic = ouvre la surveillance) quand la surveillance a abandonné une PR ou qu'un merge armé d'une PR surveillée a été refusé, l'**usage Claude** (`Claude 5 h N % jusqu'à HH:MM · semaine N %`, écrit par la status line de Claude Code dans `~/.cache/claude-usage.json`), puis les **ports** ouverts par les programmes du space (point vert = répond, clignotant = démarre ; clic = ouvre `http://localhost:<port>/`). Le raccourci de droite ouvre la palette. Les agents qui t'attendent et les PR à toi s'additionnent en pastille sur l'icône du Dock.
 
 ---
@@ -53,6 +54,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 | `⌘⇧R` | Ouvrir / fermer le **panneau Pull request** (§4) |
 | `⌘⇧U` | Ouvrir / fermer le **panneau Surveillance des PR** (§4) ; ouvert, il prend le clavier : ↑/↓, Entrée (agent ou PR), `p` (pause), `t` (worktree), `/` (filtre), Échap |
 | `⌘⇧I` | Ouvrir / fermer le **panneau CI des branches longues** (§4) |
+| `⌘⇧A` | Ouvrir / fermer le **panneau Ardoise** (tâches du jour, §4) |
 | `⌘/` | Aide de Herdr |
 | `⌘,` | Réglages (thème, machines, alertes) |
 
@@ -111,7 +113,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 
 ## 4. Nos mods
 
-Chaque mod a son README avec le détail et les arbres de décision : [`start-work`](mods/start-work/README.md), [`projects`](mods/projects/README.md), [`pr`](mods/pr/README.md), [`journal`](mods/journal/README.md), [`status-jc`](mods/status-jc/README.md) (dont la surveillance des PR), [`spaces-jc`](mods/spaces-jc/README.md), [`tabs-jc`](mods/tabs-jc/README.md). La structure du layout `jc` est dans [`layouts/README.md`](layouts/README.md).
+Chaque mod a son README avec le détail et les arbres de décision : [`start-work`](mods/start-work/README.md), [`projects`](mods/projects/README.md), [`pr`](mods/pr/README.md), [`journal`](mods/journal/README.md), [`ardoise`](mods/ardoise/README.md), [`status-jc`](mods/status-jc/README.md) (dont la surveillance des PR), [`spaces-jc`](mods/spaces-jc/README.md), [`tabs-jc`](mods/tabs-jc/README.md). La structure du layout `jc` est dans [`layouts/README.md`](layouts/README.md).
 
 ### start-work (`⌘⇧J`)
 
@@ -141,9 +143,13 @@ Bouton CI (icône lecture dans un cercle) après « Surveillance des PR », ou `
 
 Bouton « Journal » (icône liste) après « CI des branches longues » : ce que la surveillance et le merge armé ont fait, toutes PR confondues, lu dans `~/Library/Logs/herdr-watch.log`. Les 20 dernières lignes, la plus récente en haut ; **Plus** en ajoute 20, **Tout le journal** ouvre le fichier dans `less` dans un nouvel onglet (`/` pour chercher). Un clic sur une ligne ouvre la PR. Les non-lues sont en clair au-dessus d'un trait « lu », la pastille du bouton compte les non-lues qui demandent d'agir (« à toi », « erreur », « merge refusé »), un simple point signale les autres, **Tout lu** remet les deux à zéro. Au plus une ligne par PR et par tour, surveillance active : agent lancé, changement d'état (dont la fin d'un agent, sauf une PR qui alterne entre deux états sur le même commit ; une erreur de lecture GitHub seulement au 2e tour d'affilée, et une seule ligne quand toutes les PR échouent), toast, PR fusionnée ou sortie de la surveillance, surveillance activée ou coupée. Détails : `docs/2026-11-18-watch-journal-design.md`.
 
+### Panneau Ardoise
+
+Bouton « Ardoise » (icône de cases) après Journal, ou `⌘⇧A` : les tâches du jour de mon app Ardoise, via le CLI `ardoise`, celles notées depuis le space affiché en tête. La case passe une tâche en fait. Sur une tâche d'un autre space, **Aller** y va, **Rouvrir** recrée le space fermé sur son dossier avec la session Claude ; sur une tâche sans space (Slack, Gmail…), **Commencer** fait choisir le dépôt dans `projects` (celui du space affiché en tête) puis ouvre `start-work` dessus avec le titre de la tâche. Relu toutes les minutes panneau ouvert. Détails : `mods/ardoise/README.md`, `docs/2026-12-02-ardoise-panel-design.md`.
+
 ### spaces-jc, status-jc et tabs-jc
 
-Clones des mods `spaces`, `workspace-status` et `tabs` de Herdr : l'icône JetBrains du dépôt comme avatar de space, les ports cliquables dans la barre d'état, les boutons PR et Journal dans la barre d'onglets (le panneau mémorisé par space vient du mod d'origine).
+Clones des mods `spaces`, `workspace-status` et `tabs` de Herdr : l'icône JetBrains du dépôt comme avatar de space, les ports cliquables dans la barre d'état, les boutons PR, Journal et Ardoise dans la barre d'onglets (le panneau mémorisé par space vient du mod d'origine).
 
 L'avatar d'un space prend le `.idea/icon.svg` (sinon `icon.png`) du checkout principal, ou `icon_dark.svg` sur un thème sombre ; sans icône, la lettre colorée reste. Une icône ajoutée ou changée s'affiche en une à deux minutes.
 
