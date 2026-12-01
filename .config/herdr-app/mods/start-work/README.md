@@ -17,6 +17,8 @@ Si le ticket a déjà une branche ou une PR ouverte, le bouton devient **Reprend
 
 La fenêtre prend le dépôt du terminal actif (sinon le dossier du space). Elle refuse un space d'une autre machine et un dossier hors git.
 
+Ouverte par `projects` en mode choix (**Commencer** du panneau [`ardoise`](../ardoise/README.md)), elle reçoit `props: { folder, text }` : `folder` remplace le terminal actif pour trouver le dépôt (le space affiché peut alors être distant), `text` (le titre de la tâche Ardoise) remplit le champ et lance la recherche comme une saisie : une clé Jira, un `#N` ou une URL de PR dedans est trouvé, sinon la ligne « Sans ticket ».
+
 Ce que tu peux taper :
 
 | Saisie | Résultat |

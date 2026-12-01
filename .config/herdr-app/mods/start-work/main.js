@@ -49,8 +49,10 @@ export default class StartWork extends View {
   async load(cx) {
     const f = focused();
     const space = spaces().find((s) => s.id === f?.space) ?? spaces().find((s) => s.active);
-    if (space?.machine) { this.repo = null; this.blocked = "Disponible seulement sur cette machine."; return cx.notify(); }
-    this.repo = await repoOf(f?.cwd || space?.folder || "/").catch(() => null);
+    if (space?.machine && !props()?.folder) { this.repo = null; this.blocked = "Disponible seulement sur cette machine."; return cx.notify(); }
+    // props().folder: the repo chosen in projects for an Ardoise task, in place of the focused terminal's.
+    const folder = props()?.folder;
+    this.repo = await repoOf(folder || f?.cwd || space?.folder || "/").catch(() => null);
     if (!this.repo) { this.blocked = "Pas un dépôt git : ouvre start-work depuis un terminal dans un dépôt."; return cx.notify(); }
     cx.notify();
     cx.timer.after(100, () => this.input.focus());
@@ -89,6 +91,8 @@ export default class StartWork extends View {
     ]);
     this.ctx.projects = !this.jira ? [] : config.jira?.[this.repo.name] ? [].concat(config.jira[this.repo.name]) : jiraProjects(lines(subjects));
     this.projectsKnown = true;
+    // props().text: an Ardoise task's title, searched like typed text (a ticket key or PR URL in it is found).
+    if (props()?.text && !this.input.value()) this.input.set_value(props().text);
     this.search(cx, true);
     // After the fetch, the remote branches may resume the shown row: refill the branch field,
     // unless a name was typed by hand.

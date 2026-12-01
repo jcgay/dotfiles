@@ -82,3 +82,6 @@ export function openSpaceFor(name, roots, panes, spaces) {
   // only this computer's ~/dev
   return spaces.find((s) => !s.machine && spaceRepo(s, panes, roots, names))?.id ?? null;
 }
+
+// Picking a repo for start-work: the shown space's repo first, the rest in their order.
+export const pickOrder = (rows, first) => (first && rows.includes(first) ? [first, ...rows.filter((n) => n !== first)] : rows);

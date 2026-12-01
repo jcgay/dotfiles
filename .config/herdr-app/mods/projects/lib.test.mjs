@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRepos, parseCommits, parseIcons, repoOfFolder, stamp, markOpened, order, filter, spaceRepo, openSpaceFor } from "./lib.js";
+import { parseRepos, parseCommits, parseIcons, repoOfFolder, stamp, markOpened, order, filter, spaceRepo, openSpaceFor, pickOrder } from "./lib.js";
 
 const roots = ["/Users/jc/dev", "/Volumes/sourcecode"];
 
@@ -72,4 +72,10 @@ test("openSpaceFor finds a local space with a pane in the repo", () => {
   assert.equal(openSpaceFor("arthur", roots, [{ tab: "t2", cwd: "/Volumes/sourcecode/arthur-prisca" }], spaces), null);
   // A second pane cd'd into another repo does not make the space that repo's.
   assert.equal(openSpaceFor("blaise", roots, [...panes, { tab: "t2", cwd: "/Volumes/sourcecode/blaise" }], spaces), null);
+});
+
+test("pickOrder puts the shown space's repo first", () => {
+  assert.deepEqual(pickOrder(["a", "b", "c"], "c"), ["c", "a", "b"]);
+  assert.deepEqual(pickOrder(["a", "b"], "z"), ["a", "b"]);
+  assert.deepEqual(pickOrder(["a", "b"], null), ["a", "b"]);
 });

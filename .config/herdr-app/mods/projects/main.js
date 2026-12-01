@@ -3,8 +3,8 @@
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, theme, spaces, panes, exec, home, appHome, settings, run, checking } from "herdr";
-import { parseRepos, parseCommits, parseIcons, stamp, markOpened, order, filter, spaceRepo, openSpaceFor } from "./lib.js";
+import { props, closeOverlay, openOverlay, focused, theme, spaces, panes, exec, home, appHome, settings, run, checking } from "herdr";
+import { parseRepos, parseCommits, parseIcons, stamp, markOpened, order, filter, spaceRepo, openSpaceFor, repoOfFolder, pickOrder } from "./lib.js";
 
 // localStorage: "recent" is { "<repo name>": <ms it was opened> }, "open" the repos open at the last look.
 function load(key, empty) {
@@ -18,6 +18,8 @@ export default class Projects extends View {
   init(_props, cx) {
     this.root = `${home()}/dev`;
     this.roots = [this.root];
+    this.pick = props()?.pick ?? null; // { text }: from the ardoise panel, the chosen repo goes to start-work
+    this.first = null; // in pick mode, the shown space's repo, listed first
     this.names = null; // null: loading
     this.error = "";
     this.recent = load("recent", {});
@@ -48,6 +50,14 @@ export default class Projects extends View {
     this.recent = markOpened(load("recent", {}), load("open", []), open, Date.now());
     save("recent", this.recent);
     save("open", open);
+    if (this.pick) {
+      cx.notify(); // the list shows while git answers (a slow volume must not hold it on Chargement…)
+      // A worktree counts for its main checkout, which is what sits in ~/dev.
+      const f = focused(), space = spaces().find((s) => s.id === f?.space) ?? spaces().find((s) => s.active);
+      const r = space?.machine ? null : await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: f?.cwd || space?.folder || "/", timeout: 2000 }).catch(() => null);
+      const common = r?.code === 0 ? r.stdout.trim() : "";
+      if (common) this.first = repoOfFolder(common.endsWith("/.git") ? common.slice(0, -5) : common, this.roots, known);
+    }
     cx.notify();
     this.copyIcons(cx);
     const script = 'for d in "$1"/*/.git; do [ -d "$d" ] || continue; n=${d%/.git}; printf "%s %s\\n" "${n##*/}" "$(git -C "$n" log -1 --format=%ct 2>/dev/null)"; done';
@@ -68,7 +78,8 @@ export default class Projects extends View {
   }
 
   rows() {
-    return filter(order(this.names ?? [], this.recent, this.commits), this.input.value());
+    const rows = order(this.names ?? [], this.recent, this.commits), q = this.input.value();
+    return filter(this.pick && !q.trim() ? pickOrder(rows, this.first) : rows, q);
   }
 
   at(rows) {
@@ -77,13 +88,17 @@ export default class Projects extends View {
 
   open(name) {
     if (!name) return;
+    if (this.pick) {
+      closeOverlay(props().overlay);
+      return openOverlay({ mod: "start-work", kind: "dialog", width: 680, height: 480, props: { folder: `${this.root}/${name}`, text: this.pick.text } });
+    }
     const id = openSpaceFor(name, this.roots, panes(), spaces());
     save("recent", stamp(load("recent", {}), [name], Date.now()));
     closeOverlay(props().overlay);
     if (id) run("space.select", { id });
     else {
       // A new space shows at once: the split goes under its shell, in the same folder.
-      run("space.new", { folder: `${this.root}/${name}` });
+      run("space.new", { folder: `${this.root}/${name}`, machine: "" }); // ~/dev is on this computer, whatever space is shown
       run("pane.split", { direction: "down", argv: ["claude"] });
     }
   }
@@ -111,12 +126,14 @@ export default class Projects extends View {
       .when(Boolean(openSpaceFor(name, this.roots, ps, sp)), (el) => el.child(div().text_size(11).text_color(t.accent).child("ouvert")));
     return v_flex().id("projects").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .size_full().p(16).gap(10).bg(t.popover).text_size(13).text_color(t.foreground)
-      .child(div().font_semibold().child("Ouvrir un projet"))
+      .child(v_flex().gap(2).child(div().font_semibold().child(this.pick ? "Choisir le dépôt" : "Ouvrir un projet"))
+        // Which task the repo is for: the dialog can be opened from the wrong row.
+        .when(Boolean(this.pick?.text), (el) => el.child(div().truncate().text_size(11).text_color(t.muted).tooltip(this.pick.text).child(`pour « ${this.pick.text} »`))))
       .child(Input.new(this.input).h(32).px(10).items_center().rounded(6).border(1).border_color(t.input).bg(t.background).text_color(t.foreground))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("projects-list").size_full().overflow_y_scroll().track_scroll(this.scroll).children(rows.map(row))
           .when(!rows.length, (el) => el.child(div().p(10).text_color(t.dim).child(this.error || (this.names ? "Aucun projet" : "Chargement…")))))
         .child(Scrollbar.vertical("projects-list").absolute().inset_0()))
-      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child("↑↓ choisir · ↵ ouvrir · esc fermer"));
+      .child(h_flex().justify_end().text_size(11).text_color(t.dim).child(this.pick ? "↑↓ choisir · ↵ start-work · esc fermer" : "↑↓ choisir · ↵ ouvrir · esc fermer"));
   }
 }
