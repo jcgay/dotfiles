@@ -265,3 +265,7 @@ export function violetOf(hex) {
   const [rr, gg, bb] = [x, 0, c]; // 240° ≤ h < 300°: (x, 0, c)
   return `#${[rr, gg, bb].map((v) => Math.round((v + o) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
+
+// The Jira key a branch carries, as start-work names them: upper case (renovate/node-20 is no ticket),
+// at its start or after a "/", no digit after it.
+export const jiraKey = (branch) => branch?.match(/(?:^|\/)([A-Z][A-Z0-9]+-\d+)(?!\d)/)?.[1] ?? null;

@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -276,4 +276,17 @@ test("violetOf: the theme's ansi5 turned to violet, its saturation and lightness
   assert.equal(violetOf("#b16286"), "#8a62b1"); // gruvbox's magenta, which read as the band's red
   assert.equal(violetOf("#888888"), "#888888"); // a gray has no hue to turn
   assert.equal(violetOf("#8b7cf68c"), "#8b7cf68c"); // not #rrggbb: kept as is
+});
+
+test("jira key of a branch", () => {
+  assert.equal(jiraKey("MERLIN-2321-corriger-le-tri"), "MERLIN-2321");
+  assert.equal(jiraKey("feat/MERLIN-2321"), "MERLIN-2321");
+  assert.equal(jiraKey("renovate/node-20.x"), null);
+  assert.equal(jiraKey("jdk-21-upgrade"), null);
+  assert.equal(jiraKey("RUNBO-15"), "RUNBO-15");
+  assert.equal(jiraKey("fix/ci-master-12"), null);
+  assert.equal(jiraKey("release/1.2-3"), null);
+  assert.equal(jiraKey("5355-fix-login"), null);
+  assert.equal(jiraKey("MERLIN-23210"), "MERLIN-23210");
+  assert.equal(jiraKey(null), null);
 });
