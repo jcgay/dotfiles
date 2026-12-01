@@ -36,6 +36,15 @@ export function branchFor(item) {
 
 const KEY = /^[A-Z][A-Z0-9]+-\d+$/;
 
+// What to search for an Ardoise task's title: the first key of one of the repo's Jira projects
+// (JDK-21, UTF-8 are words), GitHub PR/issue URL or #N in it, else the whole title.
+// parseQuery only knows a field that is nothing but one of them.
+export function queryOf(title, projects = []) {
+  const key = projects.length ? `|\\b(?:${projects.join("|")})-\\d+\\b` : "";
+  const m = new RegExp(`https://github\\.com/[^/\\s]+/[^/\\s]+/(?:pull|issues)/\\d+${key}|(?<![\\w/])#\\d+\\b`).exec(title);
+  return m ? m[0] : title;
+}
+
 // jira false (no Jira on this machine): a key-shaped text (utf-8, ABC-12) is searched as text.
 export function parseQuery(text, jira = true) {
   const t = text.trim();
@@ -148,6 +157,7 @@ export function spaceIn(path, checkouts, panes, spaces) {
   const dirs = [path, ...checkouts];
   const under = (cwd, dir) => cwd === dir || cwd.startsWith(`${dir}/`);
   const checkout = (cwd) => dirs.filter((dir) => under(cwd, dir)).sort((a, b) => b.length - a.length)[0];
+  spaces = spaces.filter((sp) => !sp.machine); // the same path on another machine is another folder
   const inside = panes.find((p) => p.cwd && checkout(p.cwd) === path);
   const space = inside && spaces.find((sp) => sp.tabs.some((t) => t.id === inside.tab));
   if (space) return { space, tab: inside.tab };

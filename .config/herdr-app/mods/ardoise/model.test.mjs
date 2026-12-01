@@ -35,9 +35,9 @@ test("spaceOf finds the space by id, else by a pane in the task's folder", () =>
   assert.equal(spaceOf(bare, spaces, panes), null);
 });
 
-test("spaceOf ignores a space on another machine", () => {
-  const remote = herdr("D", "spR", "/src/remote");
-  assert.equal(spaceOf(remote, spaces, [{ pane: "p3", tab: "tR", cwd: "/src/remote" }]), null);
+test("spaceOf finds a space on another machine by its id, never by its folder", () => {
+  assert.equal(spaceOf(herdr("D", "spR", "/src/remote"), spaces, []), "spR");
+  assert.equal(spaceOf(herdr("D2", "spGone", "/src/remote"), spaces, [{ pane: "p3", tab: "tR", cwd: "/src/remote" }]), null);
 });
 
 test("arrange puts the shown space's tasks first, Ardoise order kept", () => {
@@ -64,4 +64,14 @@ test("reopenArgv resumes the Claude session when Ardoise kept it", () => {
 
 test("openCount counts open tasks", () => {
   assert.equal(openCount([slack, soup, bare]), 2);
+});
+
+test("spaceOf matches a folder seen through the ~/dev symlink", () => {
+  const alias = [["/Users/x/dev", "/Volumes/src"]];
+  const t = herdr("G", "spGone", "/Volumes/src/arthur-la-search");
+  const ps = [{ pane: "p4", tab: "tB", cwd: "/Users/x/dev/arthur-la-search" }];
+  assert.equal(spaceOf(t, spaces, ps, alias), "spB");
+  assert.equal(spaceOf(herdr("H", "spGone", "/Users/x/dev/soup"), spaces, [{ pane: "p5", tab: "tB", cwd: "/Volumes/src/soup" }], alias), "spB");
+  assert.equal(spaceOf(t, spaces, [{ pane: "p6", tab: "tB", cwd: "/Users/x/dev/arthur-la-search-2" }], alias), null);
+  assert.deepEqual(arrange([t], spaces, ps, "spB", alias), { here: [t], others: [] });
 });

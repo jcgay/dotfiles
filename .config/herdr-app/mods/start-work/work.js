@@ -86,7 +86,7 @@ export async function start(state, cx, phase = () => {}) {
     if (open.tab) run("tab.select", { id: open.tab });
     return notes;
   }
-  run("space.new", { folder, argv: ["claude"] });
+  run("space.new", { folder, argv: ["claude"], machine: "" }); // the worktree is on this computer, even from a remote space
   if (state.resume) return notes;
 
   // The prompt, typed but not sent: Claude takes no draft on its command line, and hc send
@@ -95,7 +95,7 @@ export async function start(state, cx, phase = () => {}) {
   const fallback = (why) => { notes.push(`Prompt à coller dans Claude (${why}) : ${prompt}`); return notes; };
   // The new space is the one started in the worktree; its pane holds Claude (documented fields only).
   const claudePane = () => {
-    const space = spaces().find((s) => s.folder === folder);
+    const space = spaces().find((s) => s.folder === folder && !s.machine);
     const tabs = new Set(space?.tabs.map((t) => t.id) ?? []);
     const pane = panes().find((p) => tabs.has(p.tab) && p.terminal);
     return pane ? { space, pane } : null;

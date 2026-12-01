@@ -8,21 +8,28 @@ export function parseTasks(stdout) {
   return list.map(({ id, title, status, context }) => ({ id, title, status, context: context ?? null }));
 }
 
-// The open local space a herdr task belongs to: its id, else a space with a pane in its folder
-// (a reopened space has a new id, and Ardoise keeps the old one).
-export function spaceOf(task, spaces, panes) {
+// One spelling for a path seen through a symlink: alias is [[link, real]] (~/dev and where it points).
+// Ardoise stores real paths, Herdr reports a pane's cwd as it was typed.
+export function canonical(path, alias = []) {
+  for (const [link, real] of alias) if (path === link || path.startsWith(link + "/")) return real + path.slice(link.length);
+  return path;
+}
+
+// The open space a herdr task belongs to: its id, else a local space with a pane in its folder
+// (a reopened space has a new id, and Ardoise keeps the old one; a folder is only this computer's).
+export function spaceOf(task, spaces, panes, alias = []) {
   const h = task.context?.kind === "herdr" ? task.context.herdr : null;
   if (!h) return null;
+  if (spaces.some((s) => s.id === h.space)) return h.space;
   const local = spaces.filter((s) => !s.machine);
-  if (local.some((s) => s.id === h.space)) return h.space;
   if (!h.folder) return null;
-  const tabs = new Set(panes.filter((p) => p.cwd === h.folder).map((p) => p.tab));
+  const tabs = new Set(panes.filter((p) => p.cwd && canonical(p.cwd, alias) === canonical(h.folder, alias)).map((p) => p.tab));
   return local.find((s) => s.tabs.some((t) => tabs.has(t.id)))?.id ?? null;
 }
 
-export function arrange(tasks, spaces, panes, shown) {
+export function arrange(tasks, spaces, panes, shown, alias = []) {
   const here = [], others = [];
-  for (const t of tasks) (shown && spaceOf(t, spaces, panes) === shown ? here : others).push(t);
+  for (const t of tasks) (shown && spaceOf(t, spaces, panes, alias) === shown ? here : others).push(t);
   return { here, others };
 }
 

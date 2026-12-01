@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/start-work/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor } from "./lib.js";
+import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf } from "./lib.js";
 
 test("a PR resumes on its own branch, whatever was typed", () => {
   const pr = { kind: "pr", number: 5471, title: "t", branch: "feat/x" };
@@ -155,6 +155,11 @@ test("spaceIn: a nested checkout is not its parent", () => {
   assert.deepEqual(spaceIn("/r", ["/r", "/r/.claude/worktrees/a"], [{ tab: "t1", cwd: "/r/.claude/worktrees/a" }], spaces), { space: spaces[0], tab: null });
 });
 
+test("spaceIn: a space on another machine does not count", () => {
+  const spaces = [{ id: "s1", folder: "/w/a", machine: "m", tabs: [{ id: "t1" }] }];
+  assert.equal(spaceIn("/w/a", ["/w/a"], [{ tab: "t1", cwd: "/w/a" }], spaces), null);
+});
+
 test("spaceIn: a space started in the folder with no terminal there", () => {
   const spaces = [{ id: "s1", folder: "/w/a", tabs: [{ id: "t1" }] }];
   assert.deepEqual(spaceIn("/w/a", ["/w/a"], [{ tab: "t1", cwd: "/elsewhere" }], spaces), { space: spaces[0], tab: null });
@@ -196,4 +201,14 @@ test("jiraOf: a jira entry without url or me is no Jira", async () => {
   const { jiraOf } = await import("./lib.js");
   assert.deepEqual(jiraOf('{"jira":{"url":"u"}}'), { jira: null, error: null });
   assert.deepEqual(jiraOf('{"jira":{"url":"u","me":""}}'), { jira: null, error: null });
+});
+
+test("queryOf finds a ticket, a PR or an issue inside an Ardoise task title", () => {
+  assert.equal(queryOf("corriger MERLIN-1234 NPE", ["MERLIN"]), "MERLIN-1234");
+  assert.equal(queryOf("passer à JDK-21 et UTF-8", ["MERLIN"]), "passer à JDK-21 et UTF-8"); // not a project of the repo
+  assert.equal(queryOf("corriger MERLIN-1234 NPE"), "corriger MERLIN-1234 NPE"); // no Jira
+  assert.equal(queryOf("relire https://github.com/o/r/pull/5526 vite"), "https://github.com/o/r/pull/5526");
+  assert.equal(queryOf("voir #5471 demain"), "#5471");
+  assert.equal(queryOf("revue de soup"), "revue de soup");
+  assert.equal(queryOf("Tickets de Charles : https://vidalgroup.slack.com/archives/D3BMMUUF5/p1796134131415049"), "Tickets de Charles : https://vidalgroup.slack.com/archives/D3BMMUUF5/p1796134131415049");
 });

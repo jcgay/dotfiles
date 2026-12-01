@@ -5,7 +5,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, focused, spaces, exec, appHome, readTextFile, notify } from "herdr";
-import { jiraOf, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices } from "./lib.js";
+import { jiraOf, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices, queryOf } from "./lib.js";
 import { start, cmd, jira, myName } from "./work.js";
 
 const lines = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -53,7 +53,7 @@ export default class StartWork extends View {
     // props().folder: the repo chosen in projects for an Ardoise task, in place of the focused terminal's.
     const folder = props()?.folder;
     this.repo = await repoOf(folder || f?.cwd || space?.folder || "/").catch(() => null);
-    if (!this.repo) { this.blocked = "Pas un dépôt git : ouvre start-work depuis un terminal dans un dépôt."; return cx.notify(); }
+    if (!this.repo) { this.blocked = folder ? `Pas un dépôt git : ${folder}.` : "Pas un dépôt git : ouvre start-work depuis un terminal dans un dépôt."; return cx.notify(); }
     cx.notify();
     cx.timer.after(100, () => this.input.focus());
     const main = this.repo.main;
@@ -91,8 +91,8 @@ export default class StartWork extends View {
     ]);
     this.ctx.projects = !this.jira ? [] : config.jira?.[this.repo.name] ? [].concat(config.jira[this.repo.name]) : jiraProjects(lines(subjects));
     this.projectsKnown = true;
-    // props().text: an Ardoise task's title, searched like typed text (a ticket key or PR URL in it is found).
-    if (props()?.text && !this.input.value()) this.input.set_value(props().text);
+    // props().text: an Ardoise task's title; a ticket key, PR/issue URL or #N in it is searched alone, else the whole title.
+    if (props()?.text && !this.input.value()) this.input.set_value(queryOf(props().text, this.ctx.projects));
     this.search(cx, true);
     // After the fetch, the remote branches may resume the shown row: refill the branch field,
     // unless a name was typed by hand.
