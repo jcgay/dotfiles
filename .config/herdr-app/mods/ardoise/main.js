@@ -2,8 +2,8 @@
 // Only the `ardoise` CLI, never its data file. Design: ~/.config/herdr-app/docs/2026-12-02-ardoise-panel-design.md
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { exec, home, layout, run, theme, spaces, panes, openOverlay, checking } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { exec, home, layout, run, theme, spaces, panes, focused, shared, openOverlay, checking } from "herdr";
 import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount } from "./model.js";
 
 const ARDOISE = "ardoise"; // in ~/.local/bin, on the PATH Herdr gives mods
@@ -29,6 +29,9 @@ export default class Ardoise extends View {
     this.folders = new Set(); // folders of herdr tasks without an open space that still exist
     this.ticking = new Set(); // ids ticked, `ardoise done` not answered yet
     this.seq = 0; // the latest read: an older one finishing last is dropped
+    this.handle = cx.focus_handle(); this.scroll = ScrollHandle.new();
+    this.sel = null; // the task picked from the keyboard
+    this.focusAsked = null; // the last shared("ardoise-focus") stamp acted on
     if (checking()) return;
     cx.spawn(async (cx) => {
       const dev = `${home()}/dev`, r = await exec("realpath", [dev]).catch(() => null);
@@ -90,6 +93,17 @@ export default class Ardoise extends View {
     this.shown = shown; this.active = active;
     const t = theme();
     const { here, others } = arrange(this.tasks, sp, ps, active, this.alias);
+    const rows = [...here, ...others];
+    if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = null;
+    // ⌘⇧A or the tab button opened the panel (tabs-jc stamps shared("ardoise-focus")): take the keys, once per stamp.
+    const asked = shared("ardoise-focus") ?? null;
+    if (shown && asked !== this.focusAsked) {
+      this.focusAsked = asked;
+      if (asked && Date.now() - asked < 3000) cx.timer.after(30, () => this.handle.focus());
+    }
+    const keyboard = shown && this.handle.is_focused();
+    // Closed while it held the keys: give them back to the terminal, as Escape does.
+    if (!shown && this.handle.is_focused()) { this.sel = null; cx.timer.after(0, () => { const f = focused(); if (f?.pane) run("pane.focus", { pane: f.pane }); }); }
     const label = { aller: "Aller", rouvrir: "Rouvrir", commencer: "Commencer" };
     const tip = { aller: "Aller au space de la tâche", rouvrir: "Rouvrir un space sur son dossier, avec Claude", commencer: "Choisir un dépôt, puis start-work" };
 
@@ -97,14 +111,19 @@ export default class Ardoise extends View {
       const ticking = this.ticking.has(task.id), isDone = task.status === "done" || ticking;
       const spaceId = spaceOf(task, sp, ps, this.alias);
       const action = ticking ? null : actionOf(task, spaceId, active, this.folders.has(task.context?.herdr?.folder));
-      const box = div().id(`box-${task.id}`).size(14).flex_none().rounded(3).border_1().flex().items_center().justify_center().text_size(10)
-        .border_color(isDone ? t.dim : t.muted).text_color(t.dim).accessibility_label(isDone ? "Fait" : "Marquer comme fait").when(isDone, (b) => b.child("✓"))
-        .when(!isDone, (b) => b.cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Marquer comme fait").on_click((_e, cx) => this.done(task, cx)));
+      // A 14 px box in a 22 px target: ticking cannot be undone from here, a near miss must not land on it or miss it.
+      const box = div().id(`box-${task.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5)
+        .accessibility_label(isDone ? "Fait" : "Marquer comme fait")
+        .when(!isDone, (b) => b.cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Marquer comme fait").on_click((_e, cx) => this.done(task, cx)))
+        .child(div().size(14).rounded(3).border_1().flex().items_center().justify_center().text_size(10)
+          .border_color(isDone ? t.dim : t.muted).text_color(t.dim).when(isDone, (b) => b.child("✓")));
       // The title is what you read: full width, its context under it, smaller and dimmed.
       const text = v_flex().flex_1().min_w(0).gap(1)
         .child(div().truncate().tooltip(task.title).text_color(isDone ? t.dim : t.foreground).when(isDone, (d) => d.line_through()).child(task.title))
         .when(Boolean(task.context?.label), (v) => v.child(div().truncate().text_size(11).text_color(t.dim).tooltip(task.context.label).child(task.context.label)));
-      return h_flex().id(`task-${task.id}`).gap(8).px(4).py(4).items_center().rounded(6).text_size(12)
+      const picked = keyboard && task.id === this.sel;
+      return h_flex().id(`task-${task.id}`).gap(6).px(2).py(3).items_center().rounded(6).text_size(12)
+        .border_1().border_color(picked ? t.accent : t.background).when(picked, (r) => r.bg(t.hover))
         .child(box)
         .child(text)
         .when(Boolean(action), (r) => r.child(div().id(`act-${task.id}`).flex_none().h(22).px(8).flex().items_center().rounded(6).cursor_pointer().text_size(11)
@@ -114,15 +133,36 @@ export default class Ardoise extends View {
     const heading = (text) => h_flex().gap(8).pt(6).pb(2).items_center().text_size(11).text_color(t.dim)
       .child(text).child(div().flex_1().h(1).bg(t.border));
 
-    const body = v_flex().gap(1)
-      .children([this.doneError, this.error].filter(Boolean).map((e) => div().pb(6).text_size(11).text_color(t.ansi1).child(e)))
-      .when(this.tasks.length === 0 && !this.error && !this.loading, (b) => b.child(div().text_size(12).text_color(t.dim).child("Rien aujourd'hui")))
-      .when(here.length > 0, (b) => b.child(heading(sp.find((s) => s.id === active)?.name || "ce space")).children(here.map(row)))
-      .when(here.length > 0 && others.length > 0, (b) => b.child(heading("autres")))
-      .children(others.map(row));
+    // Each heading and row is a direct child of the scroll area: scroll_to_item reaches the picked row.
+    const items = [], at = {};
+    for (const e of [this.doneError, this.error].filter(Boolean)) items.push(div().pb(6).text_size(11).text_color(t.ansi1).child(e));
+    if (this.tasks.length === 0 && !this.error && !this.loading) items.push(div().text_size(12).text_color(t.dim).child("Rien aujourd'hui"));
+    const group = (title, list) => { if (title) items.push(heading(title)); for (const task of list) { at[task.id] = items.length; items.push(row(task)); } };
+    if (here.length) group(sp.find((s) => s.id === active)?.name || "ce space", here);
+    group(here.length && others.length ? "autres" : null, others);
+
+    // ↑/↓ pick a task, space ticks it, Enter runs its button, Escape gives the keys back to the terminal.
+    const onKey = (e, cx) => {
+      const k = e.keystroke, task = rows.find((r) => r.id === this.sel);
+      if (k === "up" || k === "down") {
+        const i = rows.findIndex((r) => r.id === this.sel), next = i < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, i + (k === "up" ? -1 : 1)));
+        this.sel = rows[next]?.id ?? null;
+        if (this.sel) this.scroll.scroll_to_item(at[this.sel]);
+      }
+      else if ((k === "space" || k === " ") && task && task.status === "open" && !this.ticking.has(task.id)) this.done(task, cx);
+      else if (k === "enter" && task) {
+        const spaceId = spaceOf(task, sp, ps, this.alias), action = actionOf(task, spaceId, active, this.folders.has(task.context?.herdr?.folder));
+        if (action) this.act(action, task, spaceId);
+      }
+      else if (k === "escape") { const f = focused(); if (f?.pane) run("pane.focus", { pane: f.pane }); }
+      else return;
+      cx.stop_propagation(); cx.notify();
+    };
 
     const open = openCount(this.tasks);
-    return v_flex().id("ardoise").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    // The accent border says the panel holds the keyboard.
+    return v_flex().id("ardoise").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)
+      .track_focus(this.handle).on_key_down(onKey).on_mouse_down("left", () => this.handle.focus())
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Ardoise"))
         .child(div().text_size(11).text_color(t.dim).child(`${open} ouverte${open > 1 ? "s" : ""}`))
@@ -130,6 +170,8 @@ export default class Ardoise extends View {
         .when(this.loading, (h) => h.child(div().text_size(11).text_color(t.dim).child("…")))
         .child(div().id("ardoise-refresh").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.muted)
           .hover((s) => s.bg(t.hover)).tooltip("Relire").accessibility_label("Relire").on_click((_e, cx) => { this.doneError = null; this.read(cx); }).child("↻")))
-      .child(v_flex().id("ardoise-body").flex_1().min_h(0).overflow_y_scroll().p(14).child(body));
+      .child(v_flex().id("ardoise-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).p(14).gap(1).children(items))
+      .when(keyboard, (v) => v.child(div().flex_none().px(14).py(8).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
+        .child("↑ ↓ choisir · espace fait · ↵ bouton · esc terminal")));
   }
 }
