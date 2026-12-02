@@ -44,7 +44,7 @@ export function checks(rollup) {
 export const FIXUP = /^(fixup|amend|squash)! /;
 export const fixups = (commits) => (commits ?? []).filter((c) => FIXUP.test(c.messageHeadline ?? "")).length;
 
-const MARKERS = { "<!-- pr-risk -->": "pr-risk", "<!-- pr-demo -->": "pr-demo", "<!-- pr-review -->": "pr-review", "<!-- testing-api-pull-requests -->": "qa" };
+const MARKERS = { "<!-- pr-risk -->": "pr-risk", "<!-- pr-demo -->": "pr-demo", "<!-- pr-review -->": "pr-review", "<!-- testing-api-pull-requests -->": "qa", "<!-- testing-pull-requests -->": "qa" };
 
 // Sonar's check-run → counts read from its markdown summary (0 when a line is absent), or null without check-run.
 export function sonarFindings(checkRun) {
@@ -437,7 +437,7 @@ export function decide(s, entry, tab, ctx) {
       const done = REVIEW.filter((r) => s.markers.has(r));
       return out(LABELS.ok, [ci, done.length && `faits : ${done.join(", ")}`, !s.approved && noHuman(s) && "pr-risk : 0 revue humaine, merge à toi", silent.length && `fermés sans commentaire : ${silent.join(", ")}`,
         !ctx.hasDemo && !s.markers.has("pr-demo") && "pas de pr-demo (pas de section ## Demo dans AGENTS.md ni CLAUDE.md)",
-        !ctx.hasQa && !s.markers.has("qa") && "pas de qa (skill absent du clone)"].filter(Boolean).join(" ; "));
+        !ctx.hasQa && !s.markers.has("qa") && "pas de qa (pas de .agents/qa/README.md sur la branche par défaut, ou skill testing-pull-requests de harnais absent)"].filter(Boolean).join(" ; "));
     }
   }
 
@@ -492,7 +492,7 @@ export function promptFor(step, s) {
     case "pr-demo":
       return `/pr-demo ${s.url} --narrate --auto\n\nNarration et légendes en français, quelle que soit la langue de la description.`;
     case "qa":
-      return `/testing-api-pull-requests ${s.url}\n\nArrête-toi une fois le rapport posté (étape 7) : aucune correction, aucun push.`;
+      return `/testing-pull-requests ${s.url}\n\nArrête-toi une fois le rapport posté (étape 7) : aucune correction, aucun push.`;
     default:
       return `/${step} ${s.url}`;
   }

@@ -87,9 +87,10 @@ async function knownClone(repo, clones) {
   return findClone(repo);
 }
 
+const qaSkill = async () => (await exec("test", ["-f", `${home()}/.claude/harnais/skills/testing-pull-requests/SKILL.md`])).code === 0;
+
 async function cloneOf(repo, clones) {
   const clone = await knownClone(repo, clones);
-  // Without the marker in its report template, a QA would be relaunched on every head.
   // Read on the default branch as last fetched, never the checked-out one: the clone may sit on a PR that adds the
   // Jenkinsfile or the "## Demo" section, and the repo has neither until it is merged. origin/HEAD is unset in some clones.
   const git = (...args) => exec("git", ["-C", clone, ...args]);
@@ -103,8 +104,10 @@ async function cloneOf(repo, clones) {
     return r.code === 0 ? r.stdout : null;
   };
   const has = async (path) => base !== null && (await git("cat-file", "-e", `${base}:${path}`)).code === 0;
-  const report = (dir) => read(`${dir}/skills/testing-api-pull-requests/references/report.md`);
-  const hasQa = clone !== null && /^<!-- testing-api-pull-requests -->$/m.test((await report(".agents")) ?? (await report(".claude")) ?? "");
+  // harnais's testing-pull-requests runs on any repo that holds its .agents/qa/ contract, on a machine that has the skill
+  // (the Work class's ~/.claude/harnais, a symlink dangling until the harnais clone exists): else every head would start a
+  // QA agent that cannot run.
+  const hasQa = clone !== null && (await has(".agents/qa/README.md")) && (await qaSkill());
   // pr-demo stops without a "## Demo" section telling how to start the app. No clone: kept, so its launch says "pas de clone local".
   const demo = async (file) => /^## Demo\s*$/m.test((await read(file)) ?? "");
   const hasDemo = clone === null || (await demo("AGENTS.md")) || (await demo("CLAUDE.md"));

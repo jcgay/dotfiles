@@ -42,6 +42,7 @@ test("markers keeps only my comments and reviews", () => {
   const c = (login, body) => ({ author: { login }, body });
   const got = markers([c("jcgay", "<!-- pr-risk -->\nx"), c("jcgay", "<!-- testing-api-pull-requests -->\ny"), c("someone", "<!-- pr-demo -->"), c("jcgay", "<!-- pr-review -->\nz")], "jcgay");
   assert.deepEqual(got, new Set(["pr-risk", "qa", "pr-review"]));
+  assert.deepEqual(markers([c("jcgay", "<!-- testing-pull-requests -->\ny")], "jcgay"), new Set(["qa"]), "harnais's renamed QA report");
 });
 
 test("signalsOf combines Jenkins, Sonar and markers", () => {
@@ -423,7 +424,7 @@ test("promptFor review steps run their skill", () => {
   assert.ok(demo.startsWith(`/pr-demo ${PR.url} --narrate --auto`));
   assert.match(demo, /en français/);
   const qa = promptFor("qa", PR);
-  assert.ok(qa.startsWith(`/testing-api-pull-requests ${PR.url}`));
+  assert.ok(qa.startsWith(`/testing-pull-requests ${PR.url}`));
   assert.match(qa, /étape 7/);
 });
 

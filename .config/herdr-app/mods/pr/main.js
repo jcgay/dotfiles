@@ -18,7 +18,7 @@ const STEP_HELP = {
   jenk: "la CI (Jenkins, ou les checks GitHub) ; en échec, un agent la corrige (2 essais), une fois le quality gate Sonar corrigé s'il échoue aussi",
   sonar: "l'analyse Sonar ; en échec, un agent la corrige (2 essais)",
   rev: "/pr-review --fix --copilot : un agent demande une revue Copilot, relit la PR, poste sa revue et corrige en répondant aux commentaires de Copilot (sans elle si Copilot n'a pas répondu en 5 min)",
-  qa: "un agent qa teste la PR pour y trouver des bugs (si le skill qa est dans le clone)",
+  qa: "un agent qa teste la PR pour y trouver des bugs (si la branche par défaut a .agents/qa/README.md et la machine le skill harnais)",
   demo: "/pr-demo : une démo postée sur la PR (si AGENTS.md ou CLAUDE.md a une section ## Demo)",
   risk: "/pr-risk : le risque de la PR et s'il faut une revue humaine",
   appr: "l'approbation d'un relecteur sur GitHub (inutile quand pr-risk demande 0 revue humaine sur ce code), puis le squash des fixup!",
