@@ -21,14 +21,14 @@ Titre de la PR                      ← clic : la PR sur GitHub
 │ Checks   │ ● 1 en échec · 2 ✓                        ›  │ ← clic : déplie la liste
 │ Squash   │ ● 2 commits fixup! à squasher · merge… Squasher│ ← PR ouverte ; « rien à squasher » sinon
 │ Merge    │ armé · CI en cours                  Désarmer  │ ← seulement une fois armé
-│ Jira     │ MERLIN-2321  PRS-2  PRS-5  tous               │ ← clic : le ticket ; « tous » : une recherche Jira
+│ Jira     │ MERLIN-2321  PRS-2  PRS-5  Ouvrir les 3       │ ← clic : le ticket ; « Ouvrir les N » : une recherche Jira
 └──────────┴───────────────────────────────────────────────┘
 [Prête pour review]                   ← brouillon ouvert : gh pr ready
 [Merger quand tout est vert]          ← PR ouverte, pas brouillon, pas armée, sans fixup!
 feat/x → master · revue demandée à alice
 ```
 
-La ligne Jira, en bas du tableau (une référence, après les statuts), liste les tickets de la PR (`jiraKeys` de `model.js`), sans doublon : d'abord la clé du nom de la branche, en majuscules au début ou après un `/` (pas `renovate/node-20`), comme `start-work` nomme ses branches ; puis, triées par projet et numéro, celles qui ouvrent le titre de la PR ou un sujet de commit (`PRS-5: …`, `[MERLIN-12] …`, aussi sous `fixup!`/`amend!`/`squash!`). Une clé au milieu d'une phrase ne compte pas, ni un préfixe de norme (`UTF-8`, `SHA-256`, `ISO-…`, liste `NOT_JIRA`) ; le corps de la PR n'est pas lu. Chaque clé est un lien texte (comme Déployée : une puce encadrée est un état, « Brouillon ») qui ouvre `<jira.url>/browse/<clé>`, avec en infobulle le premier sujet de commit qui la porte ; « tous », dès deux clés, ouvre la recherche Jira `key in (…)`. Sans PR, la ligne (clé de la branche seule) reste sous « Pas de PR pour … ». Pas de ligne sans `jira.url` dans `config.json` (machine perso) ni sans clé. Aucun appel à Jira.
+La ligne Jira, en bas du tableau (une référence, après les statuts), liste les tickets de la PR (`jiraKeys` de `model.js`), sans doublon : d'abord la clé du nom de la branche, en majuscules au début ou après un `/` (pas `renovate/node-20`), comme `start-work` nomme ses branches ; puis, triées par projet et numéro, celles qui ouvrent le titre de la PR ou un sujet de commit (`PRS-5: …`, `[MERLIN-12] …`, plusieurs en tête comme `PRS-5, PRS-6: …` ou `[A-1][A-2] …`, aussi sous `fixup!`/`amend!`/`squash!`). Une clé au milieu d'une phrase ne compte pas, ni un préfixe de norme (`UTF-8`, `SHA-256`, `ISO-…`, liste `NOT_JIRA`, appliquée aussi à la branche) ; le corps de la PR n'est pas lu. Chaque clé est un lien texte (comme Déployée : une puce encadrée est un état, « Brouillon ») qui ouvre `<jira.url>/browse/<clé>`, avec en infobulle la première ligne qui la porte (le titre de la PR, sinon un sujet de commit) ; « Ouvrir les N » (souligné), dès deux clés, ouvre la recherche Jira `key in (…)`. Sans PR, la ligne (clé de la branche seule) reste sous « Pas de PR pour … ». Pas de ligne sans `jira.url` dans `config.json` (machine perso) ni sans clé. Aucun appel à Jira.
 
 ```
 Surveillance des PR               tour dans 1 min  [rafraîchir]  ?

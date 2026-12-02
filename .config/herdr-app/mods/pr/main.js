@@ -253,15 +253,15 @@ export default class PullRequest extends View {
     // An unreachable build shows no result: its check stays in the list.
     const list = pr ? otherChecks(checks(pr.statusCheckRollup), b && !b.unreachable ? b : null) : [], sum = summary(list);
     const running = b && !b.unreachable && b.status !== "completed";
-    const link = (id, url) => h_flex().id(id).min_w(0).cursor_pointer().text_color(t.accent).hover((s) => s.opacity(0.8))
+    const link = (id, url) => h_flex().id(id).role("link").accessibility_label(url).min_w(0).cursor_pointer().text_color(t.accent).hover((s) => s.opacity(0.8))
       .on_click(() => exec("open", [url])).child(div().flex_1().min_w(0).truncate().child(url.replace(/^https?:\/\//, "")));
     // A table row: its label on the left, its lines on the right; no rule above the first one.
     const table = (rows) => v_flex().mt(12).rounded(8).border_1().border_color(t.border).overflow_hidden().text_size(12)
       .children(rows.filter(Boolean).map(([label, value], i) => h_flex().gap(8).px(10).py(8).items_start()
         .when(i > 0, (e) => e.border_t(1).border_color(t.border))
-        .child(div().w(64).flex_none().pt(1).text_size(11).text_color(t.dim).child(label))
+        .child(div().w(64).flex_none().pt(1).text_size(11).text_color(t.muted).child(label)) // t.dim fell near 3:1 on the dark theme
         .child(v_flex().flex_1().min_w(0).gap(3).child(value))));
-    const deployedRow = ["Déployée", this.deployed.length === 0 ? div().text_color(t.dim).child(this.loading ? "…" : "nulle part")
+    const deployedRow = ["Déployée", this.deployed.length === 0 ? div().text_color(t.muted).child(this.loading ? "…" : "nulle part")
       : v_flex().gap(3).children(this.deployed.map((url, i) => link(`deployed-${i}`, url)))];
     // A small glyph button inside a clickable line: its own click must not reach the line.
     const icon = (id, glyph, tip, onClick) => h_flex().id(id).w(20).h(20).flex_none().items_center().justify_center().rounded(4)
@@ -347,17 +347,17 @@ export default class PullRequest extends View {
     // Links as text, as Déployée's: a framed chip is a state here (Brouillon), not something to click.
     const jiraUrl = this.config?.jira?.url;
     const tickets = jiraUrl ? jiraKeys(where.branch, pr ? [pr.title, ...(pr.commits ?? []).map((c) => c.messageHeadline)] : []) : [];
-    const jiraLink = (id, text, tip, url, color = t.accent) => div().id(id).role("link").accessibility_label(tip).cursor_pointer()
-      .text_color(color).hover((s) => s.opacity(0.8)).tooltip(tip).on_click(() => exec("open", [url])).child(text);
+    const jiraLink = (id, text, tip, url, underline = false) => div().id(id).role("link").accessibility_label(tip).cursor_pointer()
+      .text_color(t.accent).when(underline, (e) => e.underline()).hover((s) => s.opacity(0.8)).tooltip(tip).on_click(() => exec("open", [url])).child(text);
     const jiraRow = tickets.length > 0 && ["Jira", h_flex().gap_x(10).gap_y(3).flex_wrap()
       .children(tickets.map(({ key, subject }) => jiraLink(`pr-jira-${key}`, key, subject ?? `Ouvrir ${key} dans Jira`,
         `${jiraUrl.replace(/\/+$/, "")}/browse/${key}`)))
-      .when(tickets.length > 1, (e) => e.child(jiraLink("pr-jira-all", "tous", `Ouvrir les ${tickets.length} tickets dans une recherche Jira`,
-        jiraSearch(jiraUrl, tickets.map((x) => x.key)), t.muted)))];
+      .when(tickets.length > 1, (e) => e.child(jiraLink("pr-jira-all", `Ouvrir les ${tickets.length}`, `Ouvrir les ${tickets.length} tickets dans une recherche Jira`,
+        jiraSearch(jiraUrl, tickets.map((x) => x.key)), true)))];
     const reviewers = (pr?.reviewRequests ?? []).map((r) => r.login ?? r.name ?? r.slug);
-    const body = !where.branch ? div().text_color(t.dim).child("Pas de branche git ici.")
+    const body = !where.branch ? div().text_color(t.muted).child("Pas de branche git ici.")
       : this.error ? div().text_color(t.ansi1).child(this.error)
-      : !pr ? v_flex().child(div().text_color(t.dim).child(this.loading ? "Recherche de la PR…" : `Pas de PR pour ${where.branch}.`))
+      : !pr ? v_flex().child(div().text_color(t.muted).child(this.loading ? "Recherche de la PR…" : `Pas de PR pour ${where.branch}.`))
         .when(Boolean(jiraRow) || this.deployed.length > 0, (e) => e.child(table([this.deployed.length > 0 && deployedRow, jiraRow])))
         .when(!this.loading, (e) => e.child(h_flex().pt(12).child(button("pr-create", "Créer la PR", (cx) => this.act(cx, "Création", ["gh", "pr", "create", "--web"], { cwd: where.cwd, on: where.on })))))
       : v_flex()
@@ -366,13 +366,14 @@ export default class PullRequest extends View {
         .child(h_flex().gap(6).items_center().flex_wrap().pt(6)
           .child(div().text_color(t.muted).child(`#${pr.number}`))
           .child(chip(...state)).when(Boolean(review), (e) => e.child(chip(...review)))
-          .child(div().text_size(11).text_color(t.ansi2).child(`+${pr.additions}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${pr.deletions}`)))
+          // The diff's size, not a state: muted, as the theme's green (ansi2) read olive and its red as a failure.
+          .child(div().text_size(11).text_color(t.muted).child(`+${pr.additions} −${pr.deletions}`)))
         .child(table([buildRow, deployedRow, checksRow, squashRow, mergeRow, jiraRow]))
         .when(pr.state === "OPEN" && pr.isDraft, (e) => e.child(h_flex().pt(12).child(button("pr-ready", "Prête pour review",
           (cx) => this.act(cx, "Passage en revue", ["gh", "pr", "ready", pr.url], { timeout: 30000 }, askRound)))))
         .when(canArm, (e) => e.child(h_flex().pt(12).child(button("pr-arm", "Merger quand tout est vert",
           () => setShared("pr-merge", { ...(shared("pr-merge") ?? {}), [mergeKey]: { head: pr.headRefOid, at: Date.now(), why: null, error: null } })))))
-        .child(div().pt(8).text_size(11).text_color(t.dim)
+        .child(div().pt(8).text_size(11).text_color(t.muted)
           .child(`${pr.headRefName} → ${pr.baseRefName}${reviewers.length ? ` · revue demandée à ${reviewers.join(", ")}` : ""}`));
 
     // ⌘⇧U opened the watch (tabs-jc stamps shared("watch-focus")): take the keys, once per stamp and only while fresh.
