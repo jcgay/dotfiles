@@ -52,9 +52,9 @@ export default class Ardoise extends View {
       try { if (r.code === 0) tasks = parseTasks(r.stdout); else this.error = failure(r, "ardoise list a échoué"); }
       catch (e) { this.error = e.message; }
       if (tasks) {
-        // Rouvrir only for a folder still on disk (a removed worktree falls back to Commencer).
-        const sp = spaces(), ps = panes();
-        const wanted = [...new Set(tasks.filter((t) => t.context?.herdr?.folder && !spaceOf(t, sp, ps, this.alias)).map((t) => t.context.herdr.folder))];
+        // Rouvrir only for a folder still on disk (a removed worktree falls back to Commencer). Every herdr
+        // folder, open space or not: a space closed before the next read must still offer Rouvrir.
+        const wanted = [...new Set(tasks.map((t) => t.context?.herdr?.folder).filter(Boolean))];
         const d = wanted.length ? await exec("sh", ["-c", 'for d; do [ -d "$d" ] && echo "$d"; done; exit 0', "sh", ...wanted], { timeout: 5000 }).catch(() => null) : null;
         if (id !== this.seq) return;
         this.folders = new Set((d?.stdout ?? "").split("\n").filter(Boolean));
@@ -107,30 +107,33 @@ export default class Ardoise extends View {
     const label = { aller: "Aller", rouvrir: "Rouvrir", commencer: "Commencer…" }; // … : it opens a dialog first
     const tip = { aller: "Aller au space de la tâche", rouvrir: "Rouvrir un space sur son dossier, avec Claude", commencer: "Choisir un dépôt, puis start-work" };
 
+    const acts = {};
     const row = (task) => {
       const ticking = this.ticking.has(task.id), isDone = task.status === "done" || ticking;
       const spaceId = spaceOf(task, sp, ps, this.alias);
       const action = ticking ? null : actionOf(task, spaceId, active, this.folders.has(task.context?.herdr?.folder));
+      acts[task.id] = { action, spaceId }; // Enter runs what the row shows, nothing while ticking
       // A 14 px box in a 22 px target: ticking cannot be undone from here, a near miss must not land on it or miss it.
       const box = div().id(`box-${task.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5)
-        .accessibility_label(isDone ? "Fait" : "Marquer comme fait")
+        .role("check_box").accessibility_label(isDone ? "Fait" : "Marquer comme fait")
         .when(!isDone, (b) => b.cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Marquer comme fait").on_click((_e, cx) => this.done(task, cx)))
         .child(div().size(14).rounded(3).border_1().flex().items_center().justify_center()
           .border_color(isDone ? t.dim : t.muted).text_color(t.dim).when(isDone, (b) => b.child(svg("mods/workspace-chrome/check.svg").size(10))));
       // The title is what you read: full width, its context under it, smaller and dimmed.
       const text = v_flex().flex_1().min_w(0).gap(1)
         .child(div().truncate().tooltip(task.title).text_color(isDone ? t.dim : t.foreground).when(isDone, (d) => d.line_through()).child(task.title))
-        .when(Boolean(task.context?.label), (v) => v.child(div().truncate().text_size(11).text_color(t.dim).tooltip(task.context.label).child(task.context.label)));
+        .when(Boolean(task.context?.label), (v) => v.child(div().truncate().text_size(11).text_color(isDone ? t.dim : t.muted).tooltip(task.context.label).child(task.context.label)));
       const picked = keyboard && task.id === this.sel;
       return h_flex().id(`task-${task.id}`).gap(6).px(2).py(3).items_center().rounded(6).text_size(12)
-        .border_1().border_color(picked ? t.accent : t.background).when(picked, (r) => r.bg(t.hover))
+        .role("list_box_option").accessibility_label(task.title).aria_selected(picked)
+        .border_1().border_color(picked ? t.accent : t.background).when(picked, (r) => r.bg(t.hover).aria_active_descendant())
         .child(box)
         .child(text)
         .when(Boolean(action), (r) => r.child(div().id(`act-${task.id}`).flex_none().h(22).px(8).flex().items_center().rounded(6).cursor_pointer().text_size(11)
-          .bg(t.raised).text_color(t.foreground).hover((s) => s.opacity(0.85)).tooltip(tip[action])
+          .bg(t.raised).text_color(t.foreground).hover((s) => s.opacity(0.85)).tooltip(tip[action]).role("button")
           .on_click(() => this.act(action, task, spaceId)).child(label[action])));
     };
-    const heading = (text) => h_flex().gap(8).pt(6).pb(2).items_center().text_size(11).text_color(t.dim)
+    const heading = (text) => h_flex().gap(8).pt(6).pb(2).items_center().text_size(11).text_color(t.muted)
       .child(text).child(div().flex_1().h(1).bg(t.border));
 
     // Each heading and row is a direct child of the scroll area: scroll_to_item reaches the picked row.
@@ -139,7 +142,7 @@ export default class Ardoise extends View {
     // A failed tick shows under its task; on top only when that task left the list.
     const doneElsewhere = this.doneError && !rows.some((r) => r.id === this.doneError.id) ? this.doneError.text : null;
     for (const e of [doneElsewhere, this.error].filter(Boolean)) items.push(errorLine(e));
-    if (this.tasks.length === 0 && !this.error && !this.loading) items.push(div().text_size(12).text_color(t.dim).child("Rien aujourd'hui"));
+    if (this.tasks.length === 0 && !this.error && !this.loading) items.push(div().text_size(12).text_color(t.muted).child("Rien aujourd'hui"));
     const group = (title, list) => { if (title) items.push(heading(title)); for (const task of list) {
       at[task.id] = items.length; items.push(row(task));
       if (this.doneError?.id === task.id) items.push(errorLine(this.doneError.text).pl(30));
@@ -156,10 +159,7 @@ export default class Ardoise extends View {
         if (this.sel) this.scroll.scroll_to_item(at[this.sel]);
       }
       else if ((k === "space" || k === " ") && task && task.status === "open" && !this.ticking.has(task.id)) this.done(task, cx);
-      else if (k === "enter" && task) {
-        const spaceId = spaceOf(task, sp, ps, this.alias), action = actionOf(task, spaceId, active, this.folders.has(task.context?.herdr?.folder));
-        if (action) this.act(action, task, spaceId);
-      }
+      else if (k === "enter" && acts[this.sel]?.action) this.act(acts[this.sel].action, task, acts[this.sel].spaceId);
       else if (k === "escape") { const f = focused(); if (f?.pane) run("pane.focus", { pane: f.pane }); }
       else return;
       cx.stop_propagation(); cx.notify();
@@ -172,13 +172,13 @@ export default class Ardoise extends View {
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Ardoise"))
         // No count on an empty day ("Rien aujourd'hui" says it); a finished day says so.
-        .when(this.tasks.length > 0, (h) => h.child(div().text_size(11).text_color(t.dim).child(open === 0 ? "Tout est fait" : `${open} ouverte${open > 1 ? "s" : ""}`)))
+        .when(this.tasks.length > 0, (h) => h.child(div().text_size(11).text_color(t.muted).child(open === 0 ? "Tout est fait" : `${open} ouverte${open > 1 ? "s" : ""}`)))
         .child(div().flex_1())
-        .when(this.loading, (h) => h.child(div().text_size(11).text_color(t.dim).child("…")))
+        .when(this.loading, (h) => h.child(div().text_size(11).text_color(t.muted).child("…")))
         .child(div().id("ardoise-refresh").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.muted)
-          .hover((s) => s.bg(t.hover)).tooltip("Relire").accessibility_label("Relire").on_click((_e, cx) => { this.doneError = null; this.read(cx); }).child(svg("mods/pr/refresh.svg").size(13))))
-      .child(v_flex().id("ardoise-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).p(14).gap(1).children(items))
-      .when(keyboard, (v) => v.child(div().flex_none().px(14).py(8).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
+          .hover((s) => s.bg(t.hover)).tooltip("Relire").role("button").accessibility_label("Relire").on_click((_e, cx) => { this.doneError = null; this.read(cx); }).child(svg("mods/pr/refresh.svg").size(13))))
+      .child(v_flex().id("ardoise-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).role("list_box").accessibility_label("Tâches du jour").p(14).gap(1).children(items))
+      .when(keyboard, (v) => v.child(div().flex_none().px(14).py(8).border_t(1).border_color(t.border).text_size(11).text_color(t.muted)
         .child("↑ ↓ choisir · espace fait · ↵ bouton · esc terminal")));
   }
 }
