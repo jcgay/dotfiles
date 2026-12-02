@@ -23,14 +23,18 @@ export function spaceOf(task, spaces, panes, alias = []) {
   if (spaces.some((s) => s.id === h.space)) return h.space;
   const local = spaces.filter((s) => !s.machine);
   if (!h.folder) return null;
-  const tabs = new Set(panes.filter((p) => p.cwd && canonical(p.cwd, alias) === canonical(h.folder, alias)).map((p) => p.tab));
+  // A terminal that went down into the folder (cd src) still counts; a sibling folder (soup-cve for soup) does not.
+  const folder = canonical(h.folder, alias), inside = (cwd) => cwd === folder || cwd.startsWith(`${folder}/`);
+  const tabs = new Set(panes.filter((p) => p.cwd && inside(canonical(p.cwd, alias))).map((p) => p.tab));
   return local.find((s) => s.tabs.some((t) => tabs.has(t.id)))?.id ?? null;
 }
 
 export function arrange(tasks, spaces, panes, shown, alias = []) {
   const here = [], others = [];
   for (const t of tasks) (shown && spaceOf(t, spaces, panes, alias) === shown ? here : others).push(t);
-  return { here, others };
+  // Done ones last, so the open ones stay on top as the day fills up (sort is stable: Ardoise order otherwise).
+  const doneLast = (list) => list.sort((a, b) => (a.status === "done") - (b.status === "done"));
+  return { here: doneLast(here), others: doneLast(others) };
 }
 
 export function actionOf(task, spaceId, shown, folderExists) {

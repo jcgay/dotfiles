@@ -6,17 +6,20 @@ Notre mod (pas un clone). Il remplit le bloc `ardoise` du panneau latéral du la
 
 ```
 Ardoise  3 ouvertes                                    ↻
-─ ce space ───────────────────────────────────────────────
-[ ] revue de soup                     soup-cve
+─ soup-cve ───────────────────────────────────────────────
+[ ] revue de soup
+    SBOM VEX VIDAL Securisation 2026.07.3 · soup-cve
 ─ autres ─────────────────────────────────────────────────
-[ ] continuer la recherche côté…      arthur-la-search   [Aller]
-[ ] Tickets de Charles : https://…    Slack              [Commencer]
+[ ] continuer la recherche côté arthur             [Aller]
+    Tickets implémentés vs spec · arthur-la-search
+[ ] Tickets de Charles : https://…            [Commencer]
+    Slack
 [✓] relire la PR 5526                 (grisé, barré)
 ```
 
-- Toutes les tâches du jour (`ardoise list --json` : la journée d'Ardoise bascule à 04:00), ouvertes et faites, dans l'ordre d'Ardoise. Celles du space affiché d'abord, sous « ce space » ; pas d'en-tête quand il n'y en a aucune, ni « autres » quand toutes en sont.
+- Toutes les tâches du jour (`ardoise list --json` : la journée d'Ardoise bascule à 04:00), ouvertes et faites, dans l'ordre d'Ardoise. Celles du space affiché d'abord, sous son nom ; dans chaque groupe, les faites en bas ; pas d'en-tête quand il n'y en a aucune, ni « autres » quand toutes en sont.
 - Une tâche appartient à un space quand elle a été notée depuis Herdr (`context.kind == "herdr"`) et que son space est ouvert : par son id, sinon par un pane du space dans le dossier de la tâche (un space rouvert a un nouvel id, Ardoise garde l'ancien). `~/dev` et le dossier où il pointe comptent pour le même : Ardoise note le vrai chemin, un pane ouvert par `projects` montre `~/dev/…`. Un space d'une autre machine compte par son id, jamais par son dossier (le même chemin là-bas est un autre dossier).
-- À droite, le libellé du contexte d'Ardoise (« titre du space · tab », « Slack »…), coupé, en entier en infobulle comme le titre.
+- Sous le titre, plus petit et grisé, le libellé du contexte d'Ardoise (« titre du space · tab », « Slack »…), coupé, en entier en infobulle comme le titre : le titre garde toute la largeur.
 - **La case** passe la tâche en fait (`ardoise done <id>`, qui lance l'app au besoin sans la mettre devant). Elle se coche tout de suite ; si la commande échoue (id inconnu, app qui n'a pas confirmé en 2 s), le message d'Ardoise s'affiche en rouge jusqu'à la case suivante ou `↻`, et la liste relue dit l'état réel. Une tâche faite ne se rouvre pas d'ici.
 - **Les boutons**, sur une tâche ouverte qui n'est pas du space affiché :
 

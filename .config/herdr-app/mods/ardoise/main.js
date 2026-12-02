@@ -100,10 +100,13 @@ export default class Ardoise extends View {
       const box = div().id(`box-${task.id}`).size(14).flex_none().rounded(3).border_1().flex().items_center().justify_center().text_size(10)
         .border_color(isDone ? t.dim : t.muted).text_color(t.dim).accessibility_label(isDone ? "Fait" : "Marquer comme fait").when(isDone, (b) => b.child("✓"))
         .when(!isDone, (b) => b.cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Marquer comme fait").on_click((_e, cx) => this.done(task, cx)));
+      // The title is what you read: full width, its context under it, smaller and dimmed.
+      const text = v_flex().flex_1().min_w(0).gap(1)
+        .child(div().truncate().tooltip(task.title).text_color(isDone ? t.dim : t.foreground).when(isDone, (d) => d.line_through()).child(task.title))
+        .when(Boolean(task.context?.label), (v) => v.child(div().truncate().text_size(11).text_color(t.dim).tooltip(task.context.label).child(task.context.label)));
       return h_flex().id(`task-${task.id}`).gap(8).px(4).py(4).items_center().rounded(6).text_size(12)
         .child(box)
-        .child(div().flex_1().min_w(0).truncate().tooltip(task.title).text_color(isDone ? t.dim : t.foreground).when(isDone, (d) => d.line_through()).child(task.title))
-        .when(Boolean(task.context?.label), (r) => r.child(div().flex_none().max_w(110).truncate().text_size(11).text_color(t.dim).tooltip(task.context.label).child(task.context.label)))
+        .child(text)
         .when(Boolean(action), (r) => r.child(div().id(`act-${task.id}`).flex_none().h(22).px(8).flex().items_center().rounded(6).cursor_pointer().text_size(11)
           .bg(t.raised).text_color(t.foreground).hover((s) => s.opacity(0.85)).tooltip(tip[action])
           .on_click(() => this.act(action, task, spaceId)).child(label[action])));
@@ -114,7 +117,7 @@ export default class Ardoise extends View {
     const body = v_flex().gap(1)
       .children([this.doneError, this.error].filter(Boolean).map((e) => div().pb(6).text_size(11).text_color(t.ansi1).child(e)))
       .when(this.tasks.length === 0 && !this.error && !this.loading, (b) => b.child(div().text_size(12).text_color(t.dim).child("Rien aujourd'hui")))
-      .when(here.length > 0, (b) => b.child(heading("ce space")).children(here.map(row)))
+      .when(here.length > 0, (b) => b.child(heading(sp.find((s) => s.id === active)?.name || "ce space")).children(here.map(row)))
       .when(here.length > 0 && others.length > 0, (b) => b.child(heading("autres")))
       .children(others.map(row));
 

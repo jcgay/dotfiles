@@ -75,3 +75,16 @@ test("spaceOf matches a folder seen through the ~/dev symlink", () => {
   assert.equal(spaceOf(t, spaces, [{ pane: "p6", tab: "tB", cwd: "/Users/x/dev/arthur-la-search-2" }], alias), null);
   assert.deepEqual(arrange([t], spaces, ps, "spB", alias), { here: [t], others: [] });
 });
+
+test("arrange puts done tasks last in each group, order kept otherwise", () => {
+  const doneSoup = { ...herdr("I", "spA", "/src/soup-cve"), status: "done" };
+  const other = herdr("J", "spA", "/src/soup-cve");
+  assert.deepEqual(arrange([doneSoup, bare, slack, other, search], spaces, panes, "spA"),
+    { here: [other, doneSoup], others: [slack, search, bare] });
+});
+
+test("spaceOf matches a pane in a subfolder of the task's folder, not a sibling", () => {
+  const t = herdr("K", "spGone", "/src/soup");
+  assert.equal(spaceOf(t, spaces, [{ pane: "p7", tab: "tB", cwd: "/src/soup/src/main" }]), "spB");
+  assert.equal(spaceOf(t, spaces, [{ pane: "p8", tab: "tB", cwd: "/src/soup-cve" }]), null);
+});
