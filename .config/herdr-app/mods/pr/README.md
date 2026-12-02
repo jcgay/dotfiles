@@ -13,8 +13,9 @@ Notre mod (pas un clone). Il remplit trois blocs du panneau latéral du layout `
 Pull request                                  …  Rafraîchir
 ────────────────────────────────────────────────────────────
 Titre de la PR                      ← clic : la PR sur GitHub
-#482 [MERLIN-2321] [Ouverte] [Revue attendue] +120 −34   ← clé Jira de la branche : clic = le ticket dans Jira
+#482 [Ouverte] [Revue attendue] +120 −34
 ┌──────────┬───────────────────────────────────────────────┐
+│ Jira     │ [MERLIN-2321] [PRS-5]                         │ ← clic : le ticket dans Jira ; absente sans clé
 │ Build    │ ● #57 échec          9 min  [log] [relance]   │ ← clic sur la ligne : le build
 │          │ 412 tests · 3 en échec · 2 ignorés           │
 │ Déployée │ merlin-feat-x.dockersw.vidal.net             │ ← « nulle part » si rien, « … » pendant la recherche
@@ -27,7 +28,7 @@ Titre de la PR                      ← clic : la PR sur GitHub
 feat/x → master · revue demandée à alice
 ```
 
-La puce Jira (`MERLIN-2321`) vient du nom de la branche : une clé `ABC-123` en majuscules au début ou après un `/` (pas `renovate/node-20`), comme `start-work` nomme ses branches (`jiraKey` de `model.js`). Elle ouvre `<jira.url>/browse/<clé>` ; sans PR, elle reste sous « Pas de PR pour … ». Pas de puce sans `jira.url` dans `config.json` (machine perso) ni sans clé dans la branche. Aucun appel à Jira.
+La ligne Jira liste les tickets de la PR (`jiraKeys` de `model.js`), sans doublon : d'abord la clé du nom de la branche, en majuscules au début ou après un `/` (pas `renovate/node-20`), comme `start-work` nomme ses branches ; puis celles qui ouvrent le titre de la PR ou un sujet de commit (`PRS-5: …`, `[MERLIN-12] …`, aussi sous `fixup!`/`amend!`/`squash!`). Une clé au milieu d'une phrase ne compte pas (`UTF-8`) ; le corps de la PR n'est pas lu. Chaque puce ouvre `<jira.url>/browse/<clé>` ; sans PR, la ligne (clé de la branche seule) reste sous « Pas de PR pour … ». Pas de ligne sans `jira.url` dans `config.json` (machine perso) ni sans clé. Aucun appel à Jira.
 
 ```
 Surveillance des PR               tour dans 1 min  [rafraîchir]  ?

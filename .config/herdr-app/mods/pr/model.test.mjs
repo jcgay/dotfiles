@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -289,4 +289,13 @@ test("jira key of a branch", () => {
   assert.equal(jiraKey("5355-fix-login"), null);
   assert.equal(jiraKey("MERLIN-23210"), "MERLIN-23210");
   assert.equal(jiraKey(null), null);
+});
+
+test("jira keys of a PR", () => {
+  assert.deepEqual(jiraKeys("prs-search-tickets", ["Reconnaissance de produits (PRS)", "PRS-5: Rank", "fixup! PRS-3: Order",
+    "amend! fixup! PRS-2: Reach", "PRS-5: Again", "[MERLIN-12] Fix", "Use UTF-8 everywhere", "UTF-8 everywhere", "ISO-8859-1 input"]),
+    ["PRS-5", "PRS-3", "PRS-2", "MERLIN-12", "UTF-8"]);
+  assert.deepEqual(jiraKeys("MERLIN-2321-tri", ["PRS-4: x", "MERLIN-2321: y"]), ["MERLIN-2321", "PRS-4"]);
+  assert.deepEqual(jiraKeys(null, [null, undefined]), []);
+  assert.deepEqual(jiraKeys("main"), []);
 });

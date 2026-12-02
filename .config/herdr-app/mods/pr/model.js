@@ -269,3 +269,8 @@ export function violetOf(hex) {
 // The Jira key a branch carries, as start-work names them: upper case (renovate/node-20 is no ticket),
 // at its start or after a "/", no digit after it.
 export const jiraKey = (branch) => branch?.match(/(?:^|\/)([A-Z][A-Z0-9]+-\d+)(?!\d)/)?.[1] ?? null;
+
+// Every Jira key of a PR, deduped: the branch's first, then those that open its title or a commit subject
+// (`MERLIN-2321: …`, `[MERLIN-2321] …`, under fixup!/amend!/squash!). Only a leading key: UTF-8 in a sentence is no ticket.
+export const jiraKeys = (branch, subjects = []) => [...new Set([jiraKey(branch),
+  ...subjects.map((s) => s?.match(/^(?:(?:fixup|amend|squash)! )*\[?([A-Z][A-Z0-9]+-\d+)(?![\d-])/)?.[1])].filter(Boolean))];

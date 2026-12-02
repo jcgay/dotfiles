@@ -4,7 +4,7 @@ import { spaces, panes, agents, focused, exec, theme, layout, run, shared, setSh
 import { Ci } from "./ci.js";
 import { WatchMenu, openRowMenu, requestWork, togglePause, armMerge, dropMerge, requestSquash, askRound } from "./menu.js";
 import { parseConfig } from "./ci-model.js";
-import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, jiraKey } from "./model.js";
+import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, jiraKeys } from "./model.js";
 
 // How many spaces, checkouts and Jenkins builds the caches keep.
 const KEEP = 30;
@@ -343,26 +343,26 @@ export default class PullRequest extends View {
       .when(Boolean(squash?.error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(squash.error)))];
     // status-jc disarms a merge armed over fixup! commits at once (merge.js): squash first, as the watch row does.
     const canArm = Boolean(mergeKey) && pr.state === "OPEN" && !pr.isDraft && !armed && fixes === 0;
-    // The branch's Jira ticket (its key, as start-work names branches), when config.json names a Jira.
-    const jiraUrl = this.config?.jira?.url, ticketKey = jiraUrl ? jiraKey(where.branch) : null;
-    const ticket = ticketKey && div().id("pr-jira").role("link").accessibility_label(`Ticket ${ticketKey} dans Jira`).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip("Ouvrir le ticket dans Jira")
-      .on_click(() => exec("open", [`${jiraUrl.replace(/\/+$/, "")}/browse/${ticketKey}`])).child(chip(ticketKey, t.accent));
+    // The PR's Jira tickets (model.js jiraKeys: branch, title, commit subjects), when config.json names a Jira.
+    const jiraUrl = this.config?.jira?.url;
+    const ticketKeys = jiraUrl ? jiraKeys(where.branch, pr ? [pr.title, ...(pr.commits ?? []).map((c) => c.messageHeadline)] : []) : [];
+    const jiraRow = ticketKeys.length > 0 && ["Jira", h_flex().gap(6).flex_wrap().children(ticketKeys.map((key) =>
+      div().id(`pr-jira-${key}`).role("link").accessibility_label(`Ticket ${key} dans Jira`).cursor_pointer().hover((s) => s.opacity(0.8))
+        .tooltip("Ouvrir le ticket dans Jira").on_click(() => exec("open", [`${jiraUrl.replace(/\/+$/, "")}/browse/${key}`])).child(chip(key, t.accent))))];
     const reviewers = (pr?.reviewRequests ?? []).map((r) => r.login ?? r.name ?? r.slug);
     const body = !where.branch ? div().text_color(t.dim).child("Pas de branche git ici.")
       : this.error ? div().text_color(t.ansi1).child(this.error)
       : !pr ? v_flex().child(div().text_color(t.dim).child(this.loading ? "Recherche de la PR…" : `Pas de PR pour ${where.branch}.`))
-        .when(Boolean(ticket), (e) => e.child(h_flex().pt(6).child(ticket)))
-        .when(this.deployed.length > 0, (e) => e.child(table([deployedRow])))
+        .when(Boolean(jiraRow) || this.deployed.length > 0, (e) => e.child(table([jiraRow, this.deployed.length > 0 && deployedRow])))
         .when(!this.loading, (e) => e.child(h_flex().pt(12).child(button("pr-create", "Créer la PR", (cx) => this.act(cx, "Création", ["gh", "pr", "create", "--web"], { cwd: where.cwd, on: where.on })))))
       : v_flex()
         .child(div().id("pr-open").text_size(15).font_semibold().cursor_pointer().hover((s) => s.opacity(0.8))
           .tooltip("Ouvrir la PR sur GitHub").on_click(() => exec("open", [pr.url])).child(pr.title))
         .child(h_flex().gap(6).items_center().flex_wrap().pt(6)
           .child(div().text_color(t.muted).child(`#${pr.number}`))
-          .when(Boolean(ticket), (e) => e.child(ticket))
           .child(chip(...state)).when(Boolean(review), (e) => e.child(chip(...review)))
           .child(div().text_size(11).text_color(t.ansi2).child(`+${pr.additions}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${pr.deletions}`)))
-        .child(table([buildRow, deployedRow, checksRow, squashRow, mergeRow]))
+        .child(table([jiraRow, buildRow, deployedRow, checksRow, squashRow, mergeRow]))
         .when(pr.state === "OPEN" && pr.isDraft, (e) => e.child(h_flex().pt(12).child(button("pr-ready", "Prête pour review",
           (cx) => this.act(cx, "Passage en revue", ["gh", "pr", "ready", pr.url], { timeout: 30000 }, askRound)))))
         .when(canArm, (e) => e.child(h_flex().pt(12).child(button("pr-arm", "Merger quand tout est vert",
