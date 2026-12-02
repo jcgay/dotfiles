@@ -1,7 +1,7 @@
 // ardoise: today's Ardoise tasks in the side panel; tick one done, go to its space, reopen it, or start work.
 // Only the `ardoise` CLI, never its data file. Design: ~/.config/herdr-app/docs/2026-12-02-ardoise-panel-design.md
 
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, home, layout, run, theme, spaces, panes, focused, shared, openOverlay, checking } from "herdr";
 import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount } from "./model.js";
@@ -115,8 +115,8 @@ export default class Ardoise extends View {
       const box = div().id(`box-${task.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(5)
         .accessibility_label(isDone ? "Fait" : "Marquer comme fait")
         .when(!isDone, (b) => b.cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Marquer comme fait").on_click((_e, cx) => this.done(task, cx)))
-        .child(div().size(14).rounded(3).border_1().flex().items_center().justify_center().text_size(10)
-          .border_color(isDone ? t.dim : t.muted).text_color(t.dim).when(isDone, (b) => b.child("✓")));
+        .child(div().size(14).rounded(3).border_1().flex().items_center().justify_center()
+          .border_color(isDone ? t.dim : t.muted).text_color(t.dim).when(isDone, (b) => b.child(svg("mods/workspace-chrome/check.svg").size(10))));
       // The title is what you read: full width, its context under it, smaller and dimmed.
       const text = v_flex().flex_1().min_w(0).gap(1)
         .child(div().truncate().tooltip(task.title).text_color(isDone ? t.dim : t.foreground).when(isDone, (d) => d.line_through()).child(task.title))
@@ -176,7 +176,7 @@ export default class Ardoise extends View {
         .child(div().flex_1())
         .when(this.loading, (h) => h.child(div().text_size(11).text_color(t.dim).child("…")))
         .child(div().id("ardoise-refresh").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.muted)
-          .hover((s) => s.bg(t.hover)).tooltip("Relire").accessibility_label("Relire").on_click((_e, cx) => { this.doneError = null; this.read(cx); }).child("↻")))
+          .hover((s) => s.bg(t.hover)).tooltip("Relire").accessibility_label("Relire").on_click((_e, cx) => { this.doneError = null; this.read(cx); }).child(svg("mods/pr/refresh.svg").size(13))))
       .child(v_flex().id("ardoise-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).p(14).gap(1).children(items))
       .when(keyboard, (v) => v.child(div().flex_none().px(14).py(8).border_t(1).border_color(t.border).text_size(11).text_color(t.dim)
         .child("↑ ↓ choisir · espace fait · ↵ bouton · esc terminal")));
