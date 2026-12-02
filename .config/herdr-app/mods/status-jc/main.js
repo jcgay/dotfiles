@@ -8,12 +8,25 @@ import { mergeRound } from "./merger.js";
 import { openRound } from "./opener.js";
 import { squashRound } from "./squasher.js";
 import { usageWindows, resetLabel } from "./usage.js";
+import { step, clickCommand } from "./alerts.js";
 
 const WATCH = "pr-watch";
 const NOW = "pr-watch-now"; // the PR panel's ↻ asks for a round now
 const ROUND_MS = 120000;
 const STUCK_MS = 600000; // a round still running after this may await an exec that never came back (seen across a Mac sleep): the next one starts, and takes over once the lease is 4 min old
+// Agents as last seen, for the macOS notifications: module scope is shared by every copy of this mod,
+// so a change notifies once however many copies look.
+let seen = null;
 const FRESH = { on: false, prs: {}, error: null, at: 0, paused: [] }; // the PR panel's switch turns it on
+
+// macOS notifications for my agents (alerts.js). None while Herdr is in front: its own toasts show there.
+function alertAgents(list) {
+  const r = step(seen, list, Date.now());
+  seen = r.seen;
+  if (window()?.active) return;
+  for (const a of r.alerts) // -group: a newer notification of the same agent replaces the older one
+    exec("terminal-notifier", ["-title", a.title, ...(a.subtitle ? ["-subtitle", a.subtitle] : []), "-message", a.message, "-group", a.address, "-activate", "dev.herdr.app", "-execute", clickCommand(a, `${home()}/.local/bin/herdr-app`)]).catch(() => {});
+}
 
 // workspace-status, plus the ports the shown space's programs listen on.
 export default class WorkspaceStatus extends View {
@@ -21,6 +34,7 @@ export default class WorkspaceStatus extends View {
     this.ports = []; // [{ pid, port, space, state: "up" | "starting", at }]
     this.mapped = null; // the last ps and lsof-cwd answers: { at, pids, parents, cwds }
     cx.timer.every(5000, (cx) => { this.refresh(cx); this.readUsage(cx); });
+    cx.timer.every(2000, () => alertAgents(agents())); // timers run while the window is hidden; render may not
     this.refresh(cx);
     this.readUsage(cx);
     // The PR watch lives here: this bar is always shown, the PR panel is not.
@@ -196,6 +210,7 @@ export default class WorkspaceStatus extends View {
     // Another space: its ports are curled now, not at the next tick.
     if (cx && space?.id !== this.space) { this.space = space?.id; this.refresh(cx); }
     const list = agents();
+    alertAgents(list);
     const needs = list.filter(a => a.status === "blocked").length;
     // PRs the watch gave up on, or whose armed merge GitHub refused: only the PR panel listed them.
     const mine = waitingOnMe(shared(WATCH)?.prs, shared("pr-merge")).length;
