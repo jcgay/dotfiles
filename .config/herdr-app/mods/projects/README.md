@@ -9,7 +9,7 @@ Notre mod (pas un clone de Herdr) : ouvrir un space sur un de mes projets de `~/
 - **Taper** filtre sur le nom, sans tenir compte de la casse : le nom exact d'abord, puis ceux qui commencent par le texte, puis les autres.
 - `↑` `↓` choisissent, `↵` ou un clic ouvre, `esc` ferme.
 - **Ouvrir** : si un space local est sur le dépôt (marqué « ouvert »), on y va ; sinon un nouveau space dans `~/dev/<dépôt>`, sur cette machine même depuis un space distant, qui prend le nom du dépôt, coupé en deux : un shell en haut, Claude en dessous (`pane.split` juste après `space.new`, qui montre le nouveau space).
-- **Mode « Choisir le dépôt »** : ouvert par **Commencer** du panneau [`ardoise`](../ardoise/README.md) avec `props: { pick: { text } }`. Le dépôt du space affiché est en tête tant que rien n'est tapé (un worktree compte pour son checkout principal, via `git rev-parse --git-common-dir`). `↵` n'ouvre pas de space et ne touche pas la récence : il ferme la fenêtre et ouvre `start-work` avec `props: { folder: ~/dev/<dépôt>, text }`.
+- **Mode « Choisir le dépôt »** : ouvert par **Commencer…** du panneau [`ardoise`](../ardoise/README.md) avec `props: { pick: { text } }`. Le titre de la tâche s'affiche sous celui du dialogue. Le dépôt du space affiché est en tête tant que rien n'est tapé (un worktree compte pour son checkout principal, via `git rev-parse --git-common-dir`). `↵` n'ouvre pas de space et ne touche pas la récence : il ferme la fenêtre et ouvre `start-work` avec `props: { folder: ~/dev/<dépôt>, text }`.
 
 ## La récence
 

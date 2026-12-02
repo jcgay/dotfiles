@@ -145,7 +145,7 @@ Bouton « Journal » (icône liste) après « CI des branches longues » : ce qu
 
 ### Panneau Ardoise
 
-Bouton « Ardoise » (icône de cases) après Journal, ou `⌘⇧A` : les tâches du jour de mon app Ardoise, via le CLI `ardoise`, celles notées depuis le space affiché en tête. La case passe une tâche en fait. Ouvert, le panneau prend le clavier : `↑` `↓` choisissent, `espace` coche, `↵` lance le bouton, `esc` rend le terminal. Sur une tâche d'un autre space, **Aller** y va, **Rouvrir** recrée le space fermé sur son dossier avec la session Claude ; sur une tâche sans space (Slack, Gmail…), **Commencer** fait choisir le dépôt dans `projects` (celui du space affiché en tête) puis ouvre `start-work` dessus avec le titre de la tâche. Relu toutes les minutes panneau ouvert. Détails : `mods/ardoise/README.md`, `docs/2026-12-02-ardoise-panel-design.md`.
+Bouton « Ardoise » (icône de cases) après Journal, ou `⌘⇧A` : les tâches du jour de mon app Ardoise, via le CLI `ardoise`, celles notées depuis le space affiché en tête. La case passe une tâche en fait. Ouvert, le panneau prend le clavier : `↑` `↓` choisissent, `espace` coche, `↵` lance le bouton, `esc` rend le terminal. Sur une tâche d'un autre space, **Aller** y va, **Rouvrir** recrée le space fermé sur son dossier avec la session Claude ; sur une tâche sans space (Slack, Gmail…), **Commencer…** fait choisir le dépôt dans `projects` (celui du space affiché en tête) puis ouvre `start-work` dessus avec le titre de la tâche. Relu toutes les minutes panneau ouvert. Détails : `mods/ardoise/README.md`, `docs/2026-12-02-ardoise-panel-design.md`.
 
 ### spaces-jc, status-jc et tabs-jc
 

@@ -24,7 +24,7 @@ const failure = (r, fallback) => (r.stderr ?? "").trim() || fallback;
 export default class Ardoise extends View {
   init(_props, cx) {
     this.tasks = []; this.error = null; this.loading = false;
-    this.doneError = null; // the last failed `ardoise done`: kept until the next tick or ↻, a read does not clear it
+    this.doneError = null; // { id, text } of the last failed `ardoise done`, shown under its row: kept until the next tick or ↻
     this.alias = []; // [[~/dev, its real path]]: Ardoise stores real paths, panes report ~/dev ones
     this.folders = new Set(); // folders of herdr tasks without an open space that still exist
     this.ticking = new Set(); // ids ticked, `ardoise done` not answered yet
@@ -73,7 +73,7 @@ export default class Ardoise extends View {
       if (r.code === 0) task.status = "done"; // no flicker back to open until the read below lands
       this.ticking.delete(task.id);
       // Exit 1 may still end done once a just-launched app catches up: the next read says.
-      if (r.code !== 0) this.doneError = failure(r, "ardoise done a échoué");
+      if (r.code !== 0) this.doneError = { id: task.id, text: failure(r, "ardoise done a échoué") };
       this.read(cx);
     });
   }
@@ -104,7 +104,7 @@ export default class Ardoise extends View {
     const keyboard = shown && this.handle.is_focused();
     // Closed while it held the keys: give them back to the terminal, as Escape does.
     if (!shown && this.handle.is_focused()) { this.sel = null; cx.timer.after(0, () => { const f = focused(); if (f?.pane) run("pane.focus", { pane: f.pane }); }); }
-    const label = { aller: "Aller", rouvrir: "Rouvrir", commencer: "Commencer" };
+    const label = { aller: "Aller", rouvrir: "Rouvrir", commencer: "Commencer…" }; // … : it opens a dialog first
     const tip = { aller: "Aller au space de la tâche", rouvrir: "Rouvrir un space sur son dossier, avec Claude", commencer: "Choisir un dépôt, puis start-work" };
 
     const row = (task) => {
@@ -135,9 +135,15 @@ export default class Ardoise extends View {
 
     // Each heading and row is a direct child of the scroll area: scroll_to_item reaches the picked row.
     const items = [], at = {};
-    for (const e of [this.doneError, this.error].filter(Boolean)) items.push(div().pb(6).text_size(11).text_color(t.ansi1).child(e));
+    const errorLine = (text) => div().pb(6).text_size(11).text_color(t.ansi1).child(text);
+    // A failed tick shows under its task; on top only when that task left the list.
+    const doneElsewhere = this.doneError && !rows.some((r) => r.id === this.doneError.id) ? this.doneError.text : null;
+    for (const e of [doneElsewhere, this.error].filter(Boolean)) items.push(errorLine(e));
     if (this.tasks.length === 0 && !this.error && !this.loading) items.push(div().text_size(12).text_color(t.dim).child("Rien aujourd'hui"));
-    const group = (title, list) => { if (title) items.push(heading(title)); for (const task of list) { at[task.id] = items.length; items.push(row(task)); } };
+    const group = (title, list) => { if (title) items.push(heading(title)); for (const task of list) {
+      at[task.id] = items.length; items.push(row(task));
+      if (this.doneError?.id === task.id) items.push(errorLine(this.doneError.text).pl(30));
+    } };
     if (here.length) group(sp.find((s) => s.id === active)?.name || "ce space", here);
     group(here.length && others.length ? "autres" : null, others);
 
@@ -165,7 +171,8 @@ export default class Ardoise extends View {
       .track_focus(this.handle).on_key_down(onKey).on_mouse_down("left", () => this.handle.focus())
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Ardoise"))
-        .child(div().text_size(11).text_color(t.dim).child(`${open} ouverte${open > 1 ? "s" : ""}`))
+        // No count on an empty day ("Rien aujourd'hui" says it); a finished day says so.
+        .when(this.tasks.length > 0, (h) => h.child(div().text_size(11).text_color(t.dim).child(open === 0 ? "Tout est fait" : `${open} ouverte${open > 1 ? "s" : ""}`)))
         .child(div().flex_1())
         .when(this.loading, (h) => h.child(div().text_size(11).text_color(t.dim).child("…")))
         .child(div().id("ardoise-refresh").size(22).flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.muted)
