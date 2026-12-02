@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -292,10 +292,25 @@ test("jira key of a branch", () => {
 });
 
 test("jira keys of a PR", () => {
-  assert.deepEqual(jiraKeys("prs-search-tickets", ["Reconnaissance de produits (PRS)", "PRS-5: Rank", "fixup! PRS-3: Order",
-    "amend! fixup! PRS-2: Reach", "PRS-5: Again", "[MERLIN-12] Fix", "Use UTF-8 everywhere", "UTF-8 everywhere", "ISO-8859-1 input"]),
-    ["PRS-5", "PRS-3", "PRS-2", "MERLIN-12", "UTF-8"]);
-  assert.deepEqual(jiraKeys("MERLIN-2321-tri", ["PRS-4: x", "MERLIN-2321: y"]), ["MERLIN-2321", "PRS-4"]);
+  const keys = (...a) => jiraKeys(...a).map((t) => t.key);
+  assert.deepEqual(keys("prs-search-tickets", ["Reconnaissance de produits (PRS)", "PRS-5: Rank", "fixup! PRS-3: Order",
+    "amend! fixup! PRS-2: Reach", "PRS-10: Fall back", "PRS-5: Again", "[MERLIN-12] Fix", "Use UTF-8 everywhere", "UTF-8 everywhere",
+    "SHA-256 sums", "ISO-8859-1 input"]), ["MERLIN-12", "PRS-2", "PRS-3", "PRS-5", "PRS-10"]);
+  // The branch's key first, whatever its rank; a later subject names it.
+  assert.deepEqual(jiraKeys("RUNBO-90-tri", ["ABC-4: x", "fixup! RUNBO-90: y"]),
+    [{ key: "RUNBO-90", subject: "RUNBO-90: y" }, { key: "ABC-4", subject: "ABC-4: x" }]);
+  // The first subject wins, without its fixup! prefix.
+  assert.deepEqual(jiraKeys(null, ["fixup! PRS-3: Order", "PRS-3: Other"]), [{ key: "PRS-3", subject: "PRS-3: Order" }]);
+  assert.deepEqual(jiraKeys("MERLIN-1", []), [{ key: "MERLIN-1", subject: null }]);
+  // Several leading keys, comma or bracket separated; a key later in the line still does not count.
+  assert.deepEqual(keys(null, ["MERLIN-10, MERLIN-11: z", "[MERLIN-8][MERLIN-9] y", "MERLIN-5 MERLIN-6 fix", "MERLIN-1: see MERLIN-99"]),
+    ["MERLIN-1", "MERLIN-5", "MERLIN-6", "MERLIN-8", "MERLIN-9", "MERLIN-10", "MERLIN-11"]);
+  // The deny list holds for the branch too.
+  assert.deepEqual(keys("fix/UTF-8-names", ["PRS-3: x"]), ["PRS-3"]);
   assert.deepEqual(jiraKeys(null, [null, undefined]), []);
   assert.deepEqual(jiraKeys("main"), []);
+});
+
+test("jira search of several keys", () => {
+  assert.equal(jiraSearch("https://jira.example/", ["PRS-2", "PRS-3"]), "https://jira.example/issues/?jql=key%20in%20(PRS-2%2CPRS-3)");
 });

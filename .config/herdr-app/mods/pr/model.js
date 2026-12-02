@@ -270,7 +270,25 @@ export function violetOf(hex) {
 // at its start or after a "/", no digit after it.
 export const jiraKey = (branch) => branch?.match(/(?:^|\/)([A-Z][A-Z0-9]+-\d+)(?!\d)/)?.[1] ?? null;
 
-// Every Jira key of a PR, deduped: the branch's first, then those that open its title or a commit subject
-// (`MERLIN-2321: …`, `[MERLIN-2321] …`, under fixup!/amend!/squash!). Only a leading key: UTF-8 in a sentence is no ticket.
-export const jiraKeys = (branch, subjects = []) => [...new Set([jiraKey(branch),
-  ...subjects.map((s) => s?.match(/^(?:(?:fixup|amend|squash)! )*\[?([A-Z][A-Z0-9]+-\d+)(?![\d-])/)?.[1])].filter(Boolean))];
+// Every Jira ticket of a PR as { key, subject }: the branch's key first, then those that open its title or a commit
+// subject (`MERLIN-2321: …`, `[MERLIN-2321] …`, `A-1, A-2: …`, `[A-1][A-2] …`, under fixup!/amend!/squash!), by project
+// then number. subject is the first line that carried the key, without its fixup! prefix (null for the branch's).
+// Only the keys leading a line count.
+// shortcut: a deny list of standards' prefixes (UTF-8, SHA-256…), not the repo's Jira projects; read those if one slips through.
+const NOT_JIRA = new Set(["UTF", "ISO", "SHA", "RFC", "CVE", "GHSA", "JDK", "JSR", "TLS", "HTTP", "ES", "ECMA"]);
+export const jiraKeys = (branch, subjects = []) => {
+  const jira = (key) => !NOT_JIRA.has(key.split("-")[0]);
+  const found = new Map(), first = [jiraKey(branch)].find((k) => k && jira(k));
+  if (first) found.set(first, null);
+  for (const raw of subjects) {
+    const subject = raw?.replace(/^(?:(?:fixup|amend|squash)! )+/, "");
+    const lead = subject?.match(/^(?:\[?[A-Z][A-Z0-9]+-\d+(?![\d-])\]?(?:[,\s]+|$|(?=[:[])))+/)?.[0] ?? "";
+    for (const [key] of lead.matchAll(/[A-Z][A-Z0-9]+-\d+/g)) if (jira(key) && !found.get(key)) found.set(key, subject);
+  }
+  const order = (k) => [k.split("-")[0], Number(k.split("-")[1])];
+  return [...found].map(([key, subject]) => ({ key, subject })).sort((a, b) => (b.key === first) - (a.key === first)
+    || order(a.key)[0].localeCompare(order(b.key)[0]) || order(a.key)[1] - order(b.key)[1]);
+};
+
+// The Jira search that opens every key at once.
+export const jiraSearch = (url, keys) => `${url.replace(/\/+$/, "")}/issues/?jql=${encodeURIComponent(`key in (${keys.join(",")})`)}`;
