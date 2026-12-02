@@ -2,9 +2,10 @@
 #
 # jira-merged
 #
-# Moves to Done Dev the JIRA tickets of my merged softwarevidal pull requests: I forget to move
-# them myself. Run by launchd (~/Library/LaunchAgents/fr.jcgay.jira-merged.plist), every half
-# hour on workdays. Design: ~/docs/superpowers/specs/2026-11-13-jira-merged-design.md
+# Moves to Done Dev the JIRA tickets of my merged softwarevidal pull requests, and to En cours
+# those of my open ones still to do: I forget to move them myself. Run by launchd
+# (~/Library/LaunchAgents/fr.jcgay.jira-merged.plist), every half hour on workdays.
+# Design: ~/docs/superpowers/specs/2026-11-13-jira-merged-design.md
 
 set -uo pipefail
 
@@ -18,8 +19,20 @@ keys_of() {
    printf '%s\n%s\n' "$branch" "$head" | grep -oE '[A-Z][A-Z0-9]+-[0-9]+' | awk '!seen[$0]++'
 }
 
-# Only a ticket still in progress is moved: one already further, or reopened, is someone's call.
+# Only a ticket still in progress goes to Done Dev: one already further is someone's call.
 movable() { [ "$1" = "En cours" ]; }
+
+# A ticket still to do (Ouvert, À faire, Rouvert…): its status category is "new".
+to_do() { [ "$1" = new ]; }
+
+# The transition to En cours among a ticket's transitions (REST JSON). jira issue move only takes a
+# transition name, and it differs by project (MERLIN "In Progress", PRS "En cours"); the category
+# alone is not enough, MERLIN has six "indeterminate" states. Same rule as start-work's
+# pickStartTransition.
+start_transition() {
+   jq -r 'first(.transitions[] | select(.to.statusCategory.key == "indeterminate"
+      and ((.name + " " + .to.name) | ascii_downcase | test("en cours|in progress")))) | .name // empty'
+}
 
 # <day 1-7> <HHMM>: Monday to Friday, 08:00 to 19:00 included.
 working_hours() { [ "$1" -le 5 ] && [ $((10#$2)) -ge 800 ] && [ $((10#$2)) -le 1900 ]; }
@@ -45,51 +58,104 @@ mine() {
       | $a == $me or ($a == null and .fields.reporter.emailAddress == $me)' <<<"$1" >/dev/null
 }
 
-# Last week's merged PRs are read on every run. $state/handled keeps each "<key> <repo>#<n>"
-# once moved or found not mine, so a ticket someone puts back "En cours" stays there.
+# <pair>: remembered as done, unless in a dry run.
+handled() { [ -n "${JIRA_MERGED_DRY_RUN:-}" ] || echo "$1" >> "$state/handled"; }
+
+# <key> <pair> <PR title>: moves a ticket still to do to En cours.
+start() {
+   local json name
+   # -S: a failure (expired token, network) goes to the log, told apart from a missing transition
+   if ! json=$(curl -sSf -u "$me:${JIRA_API_TOKEN:-}" "$url/rest/api/3/issue/$1/transitions" </dev/null); then
+      notify_once "$2" "À faire à la main" "$1 : transitions illisibles, voir ~/Library/Logs/jira-merged.log"
+      return 1
+   fi
+   name=$(start_transition <<<"$json")
+   if [ -z "$name" ]; then
+      notify_once "$2" "À faire à la main" "$1 : pas de transition vers En cours"
+      return 1
+   fi
+   if [ -n "${JIRA_MERGED_DRY_RUN:-}" ]; then
+      echo "jira issue move $1 \"$name\""
+   elif jira issue move "$1" "$name" </dev/null; then
+      notify "$1 → En cours" "$3"
+   else
+      notify_once "$2" "À faire à la main" "$1 : En cours refusé"
+      return 1
+   fi
+}
+
+# Last week's merged PRs and my open ones are read on every run. A ticket still to do goes to
+# En cours (an open PR follows my first commit), then to Done Dev if the PR is merged; a ticket
+# reopened after the merge (Rouvert) is someone's call. $state/handled keeps each
+# "<key> <repo>#<n>", and "<key> <repo>#<n> ouverte" for an open PR, once moved, found not mine
+# or found already further, so a ticket someone moves back stays there.
 # JIRA_MERGED_NOW="<day> <HHMM>" stands in for the clock in tests; JIRA_MERGED_DRY_RUN=1 prints
 # the moves instead of making them.
 main() {
-   local state now prs pr repo number title branch key raw status me pair
+   local state now prs open pr repo number title branch merged key raw status category me pair url start_it
    state=${JIRA_MERGED_STATE:-$HOME/.local/state/jira-merged}
    now=${JIRA_MERGED_NOW:-$(date '+%u %H%M')}
    # shellcheck disable=SC2086 # two words on purpose: day and time
    working_hours $now || return 0
    mkdir -p "$state" && touch "$state/handled"
+   url=${JIRA_MERGED_URL:-$(awk '/^server:/ {print $2}' "${JIRA_CONFIG_FILE:-$HOME/.config/.jira/.config.yml}")}
    if ! me=$(jira me) || ! prs=$(gh search prs --owner softwarevidal --author @me --merged \
       --merged-at ">=$(date -v-7d +%F)" --json number,title,url,repository --limit 100); then
       notify_once gh "jira-merged" "gh ou jira a échoué, voir ~/Library/Logs/jira-merged.log"
       return 1
    fi
+   # its failure leaves the merged PRs to do
+   if ! open=$(gh search prs --owner softwarevidal --author @me --state open \
+      --json number,title,url,repository --limit 100); then
+      notify_once gh-open "jira-merged" "PR ouvertes illisibles, voir ~/Library/Logs/jira-merged.log"
+      open='[]'
+   fi
    while IFS= read -r pr; do
       repo=$(jq -r .repository.nameWithOwner <<<"$pr")
       number=$(jq -r .number <<<"$pr")
       title=$(jq -r .title <<<"$pr")
-      if ! branch=$(gh pr view "$(jq -r .url <<<"$pr")" --json headRefName -q .headRefName </dev/null); then
+      merged=$(jq -r .merged <<<"$pr")
+      # its stderr is logged only on failure: it prints "gh event listen" hints otherwise
+      if ! branch=$(gh pr view "$(jq -r .url <<<"$pr")" --json headRefName -q .headRefName \
+         </dev/null 2>"$state/gh.err"); then
+         cat "$state/gh.err" >&2
          branch=""
          notify_once "$repo#$number" "À faire à la main" "$repo#$number : branche illisible, ses tickets ne sont pas lus"
       fi
       for key in $(keys_of "$branch" "$title"); do
          pair="$key $repo#$number"
+         [ "$merged" = true ] || pair="$pair ouverte"
          grep -qxF -- "$pair" "$state/handled" && continue
-         if ! raw=$(jira issue view "$key" --raw </dev/null) || ! status=$(jq -er .fields.status.name <<<"$raw"); then
+         if ! raw=$(jira issue view "$key" --raw </dev/null) || ! status=$(jq -er .fields.status.name <<<"$raw") \
+            || ! category=$(jq -er .fields.status.statusCategory.key <<<"$raw"); then
             notify_once "$pair" "À faire à la main" "$key (PR $repo#$number) : ticket illisible"
             continue
          fi
-         movable "$status" || continue
+         start_it=false
+         to_do "$category" && ! { [ "$merged" = true ] && [ "$status" = Rouvert ]; } && start_it=true
+         if ! $start_it && ! { [ "$merged" = true ] && movable "$status"; }; then
+            handled "$pair" # already further, started by hand or start-work, or reopened
+            continue
+         fi
          if ! mine "$raw" "$me"; then
-            notify_once "$pair" "À faire à la main" "$key (PR $repo#$number) : ticket d'un autre, laissé en cours"
-            [ -n "${JIRA_MERGED_DRY_RUN:-}" ] || echo "$pair" >> "$state/handled"
-         elif [ -n "${JIRA_MERGED_DRY_RUN:-}" ]; then
+            notify_once "$pair" "À faire à la main" "$key (PR $repo#$number) : ticket d'un autre, laissé tel quel"
+            handled "$pair"
+            continue
+         fi
+         if $start_it; then
+            start "$key" "$pair" "$title" || continue
+            [ "$merged" = true ] || { handled "$pair"; continue; }
+         fi
+         if [ -n "${JIRA_MERGED_DRY_RUN:-}" ]; then
             echo "jira issue move $key \"Done Dev\" --comment \"PR $repo#$number mergée\""
          elif jira issue move "$key" "Done Dev" --comment "PR $repo#$number mergée" </dev/null; then
-            echo "$pair" >> "$state/handled"
+            handled "$pair"
             notify "$key → Done Dev" "$title"
          else
             notify_once "$pair" "À faire à la main" "$key : Done Dev refusé"
          fi
       done
-   done < <(jq -c '.[]' <<<"$prs")
+   done < <(jq -c '.[] + {merged: true}' <<<"$prs"; jq -c '.[] + {merged: false}' <<<"$open")
 }
 
 [[ ${BASH_SOURCE[0]} == "$0" ]] && main "$@"

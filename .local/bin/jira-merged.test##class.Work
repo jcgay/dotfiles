@@ -16,6 +16,11 @@ eq "$(keys_of redundant-alert 'Compute the period once')" ""
 eq "$(keys_of revert-5452-APIREST-1529-x 'Revert "APIREST-1529: Erreur 400"')" ""
 ok movable "En cours"
 ko movable "Code Review"; ko movable "Done Dev"; ko movable "Ouvert"; ko movable "Rouvert"
+ok to_do new; ko to_do indeterminate; ko to_do done
+t() { printf '{"name":"%s","to":{"name":"%s","statusCategory":{"key":"%s"}}}' "$@"; }
+eq "$(echo "{\"transitions\":[$(t Bloqué Bloqué indeterminate),$(t 'In Progress' 'En cours' indeterminate)]}" | start_transition)" "In Progress"
+eq "$(echo "{\"transitions\":[$(t 'En cours' 'En cours' indeterminate)]}" | start_transition)" "En cours"
+eq "$(echo "{\"transitions\":[$(t 'start progress' 'Selected for Development' new),$(t Bloqué Bloqué indeterminate)]}" | start_transition)" ""
 ok working_hours 1 0800; ok working_hours 5 1900; ok working_hours 3 1230
 ko working_hours 6 1000; ko working_hours 7 1000; ko working_hours 2 0759; ko working_hours 2 1930
 
@@ -27,14 +32,22 @@ cat > "$tmp/bin/gh" <<'X'
 echo "gh $*" >> "$CALLS"
 [ -n "${FAKE_GH_FAIL:-}" ] && exit 1
 case "$1 $2" in
-  "search prs") cat <<'J'
+  "search prs") [[ $* == *--state\ open* ]] && { [ -n "${FAKE_GH_OPEN_FAIL:-}" ] && exit 1; cat <<'J'
+[{"number":20,"title":"PRS-10: Mots inconnus","url":"u20","repository":{"nameWithOwner":"softwarevidal/prs"}},
+ {"number":21,"title":"MERLIN-50: Déjà commencé","url":"u21","repository":{"nameWithOwner":"softwarevidal/arthur"}},
+ {"number":22,"title":"SVL-1: Sans transition","url":"u22","repository":{"nameWithOwner":"softwarevidal/arthur"}},
+ {"number":23,"title":"OTHER-2: Pas à moi","url":"u23","repository":{"nameWithOwner":"softwarevidal/arthur"}}]
+J
+  exit 0; }
+  cat <<'J'
 [{"number":3,"title":"NOPE-1: x","url":"u0","repository":{"nameWithOwner":"softwarevidal/arthur"}},
  {"number":5452,"title":"APIREST-1529: Erreur 400","url":"u1","repository":{"nameWithOwner":"softwarevidal/arthur"}},
  {"number":9,"title":"Revert \"APIREST-1529: Erreur 400\"","url":"u9","repository":{"nameWithOwner":"softwarevidal/arthur"}},
  {"number":7,"title":"MERLIN-9: Déjà fait","url":"u2","repository":{"nameWithOwner":"softwarevidal/arthur"}},
  {"number":8,"title":"OTHER-1: pas à moi","url":"u8","repository":{"nameWithOwner":"softwarevidal/arthur"}},
  {"number":10,"title":"MERLIN-2321: non assigné","url":"u10","repository":{"nameWithOwner":"softwarevidal/arthur"}},
- {"number":11,"title":"Fix X","url":"u11","repository":{"nameWithOwner":"softwarevidal/arthur"}}]
+ {"number":11,"title":"Fix X","url":"u11","repository":{"nameWithOwner":"softwarevidal/arthur"}},
+ {"number":12,"title":"MERLIN-2320: Jamais commencé","url":"u12","repository":{"nameWithOwner":"softwarevidal/arthur"}}]
 J
   ;;
   "pr view") case "$3" in u9) echo revert-5452-APIREST-1529-x ;; u11) exit 1 ;; *) echo x ;; esac ;;
@@ -45,13 +58,29 @@ cat > "$tmp/bin/jira" <<'X'
 echo "jira $*" >> "$CALLS"
 [ "$1" = me ] && { echo me@x; exit 0; }
 [ "$2" = move ] && exit 0
-f() { printf '{"fields":{"status":{"name":"%s"},"assignee":%s,"reporter":{"emailAddress":"%s"}}}\n' "$@"; }
+f() { printf '{"fields":{"status":{"name":"%s","statusCategory":{"key":"%s"}},"assignee":%s,"reporter":{"emailAddress":"%s"}}}\n' "$@"; }
 case "$3" in
-  APIREST-1529) f "En cours" '{"emailAddress":"me@x"}' other@x ;;
-  MERLIN-9) f "Done Dev" '{"emailAddress":"me@x"}' me@x ;;
-  OTHER-1) f "En cours" '{"emailAddress":"other@x"}' me@x ;;
-  MERLIN-2321) f "En cours" null me@x ;;
+  APIREST-1529) f "En cours" indeterminate '{"emailAddress":"me@x"}' other@x ;;
+  MERLIN-9) if [ -n "${FAKE_REOPENED:-}" ]; then f Rouvert new '{"emailAddress":"me@x"}' me@x
+    else f "Done Dev" indeterminate '{"emailAddress":"me@x"}' me@x; fi ;;
+  OTHER-1) f "En cours" indeterminate '{"emailAddress":"other@x"}' me@x ;;
+  MERLIN-2321) f "En cours" indeterminate null me@x ;;
+  MERLIN-2320) f "Ouvert" new '{"emailAddress":"me@x"}' me@x ;;
+  PRS-10) f "À faire" new '{"emailAddress":"me@x"}' me@x ;;
+  MERLIN-50) f "En cours" indeterminate '{"emailAddress":"me@x"}' me@x ;;
+  SVL-1) f "À faire" new '{"emailAddress":"me@x"}' me@x ;;
+  OTHER-2) f "Ouvert" new '{"emailAddress":"other@x"}' me@x ;;
   *) exit 1 ;;
+esac
+X
+cat > "$tmp/bin/curl" <<'X'
+#!/usr/bin/env bash
+echo "curl $*" >> "$CALLS"
+[ -n "${FAKE_CURL_FAIL:-}" ] && exit 22
+case "$*" in
+  */MERLIN-*) echo '{"transitions":[{"name":"In Progress","to":{"name":"En cours","statusCategory":{"key":"indeterminate"}}}]}' ;;
+  */PRS-*) echo '{"transitions":[{"name":"En cours","to":{"name":"En cours","statusCategory":{"key":"indeterminate"}}}]}' ;;
+  *) echo '{"transitions":[]}' ;;
 esac
 X
 cat > "$tmp/bin/osascript" <<'X'
@@ -59,7 +88,7 @@ cat > "$tmp/bin/osascript" <<'X'
 echo "osascript $*" >> "$CALLS"
 X
 chmod +x "$tmp/bin"/*
-export CALLS=$tmp/calls JIRA_MERGED_STATE=$tmp/state
+export CALLS=$tmp/calls JIRA_MERGED_STATE=$tmp/state JIRA_MERGED_URL=https://jira
 run() { : > "$CALLS"; (PATH=$tmp/bin:$PATH JIRA_MERGED_NOW=$1 main >/dev/null 2>&1); }
 has() { grep -qF -- "$1" "$CALLS" || { echo "FAIL want call: $1"; fail=1; }; }
 hasnt() { ! grep -qF -- "$1" "$CALLS" || { echo "FAIL unwanted call: $1"; fail=1; }; }
@@ -75,12 +104,37 @@ hasnt 'issue move OTHER-1'
 has 'OTHER-1 (PR'                       # someone else's ticket: notified, not moved
 has 'issue move MERLIN-2321'            # nobody's, reported by me: mine
 has 'arthur#11'                         # gh pr view failed: notified
+has 'issue move MERLIN-2320 In Progress' # merged but never started: En cours, then Done Dev
+has 'issue move MERLIN-2320 Done Dev'
+has 'issue move PRS-10 En cours'         # open PR, ticket still to do: En cours, by its project's transition
+has 'PRS-10 → En cours'
+hasnt 'issue move PRS-10 Done Dev'
+hasnt 'issue move MERLIN-50'             # open PR, already started
+has 'SVL-1 : pas de transition'          # no En cours transition: told, not moved
+hasnt 'issue move SVL-1'
+hasnt 'issue move OTHER-2'
+has 'OTHER-2 (PR'
 # A ticket put back "En cours" by someone after my move stays there, and a failure is told once a day.
 run "2 1030"
 hasnt 'issue move'
 hasnt 'NOPE-1 (PR'
 hasnt 'OTHER-1 (PR'
 hasnt 'arthur#11'
+hasnt 'SVL-1 : pas'
+hasnt 'jira issue view MERLIN-50'         # an open PR's ticket found started is not read again
+FAKE_REOPENED=1 run "2 1100"
+hasnt 'issue move MERLIN-9'              # Done Dev at first sight, then reopened by QA: left reopened
+rm -rf "$JIRA_MERGED_STATE"
+FAKE_REOPENED=1 run "2 1000"
+hasnt 'issue move MERLIN-9'              # reopened after the merge, seen first that way: left too
+rm -rf "$JIRA_MERGED_STATE"
+FAKE_CURL_FAIL=1 run "2 1000"
+has 'PRS-10 : transitions illisibles'    # curl failure: not mistaken for a missing transition
+hasnt 'PRS-10 : pas de transition'
+rm -rf "$JIRA_MERGED_STATE"
+FAKE_GH_OPEN_FAIL=1 run "2 1000"; eq $? 0
+has 'issue move APIREST-1529 Done Dev'    # the open search failing leaves the merged PRs to do
+has 'PR ouvertes illisibles'
 rm -rf "$JIRA_MERGED_STATE"
 run "6 1000"
 [ ! -s "$CALLS" ] || { echo "FAIL calls on a Saturday"; fail=1; }
@@ -91,5 +145,6 @@ hasnt 'gh ou jira a échoué'
 rm -rf "$JIRA_MERGED_STATE"
 JIRA_MERGED_DRY_RUN=1 run "2 1000"
 hasnt 'issue move'
+[ ! -s "$JIRA_MERGED_STATE/handled" ] || { echo "FAIL dry run wrote handled"; fail=1; }
 
 exit $fail

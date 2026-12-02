@@ -40,8 +40,17 @@ que quelqu'un a posé après le mien.
 - **Quels tickets** : les clés (`[A-Z][A-Z0-9]+-[0-9]+`) de la branche et du titre avant
   le premier `:` (convention `MERLIN-2321: Sujet`). Une clé citée plus loin dans le titre
   (« régression de MERLIN-2300 ») est ignorée. Une PR peut porter plusieurs clés.
-- **Garde-fou** : le ticket n'est déplacé que s'il est encore « En cours » (Code Review ne sert pas dans l'équipe).
-  Ouvert, déjà avancé, rouvert : on n'y touche pas.
+- **Garde-fou** : le ticket n'est déplacé en Done Dev que s'il est encore « En cours » (Code
+  Review ne sert pas dans l'équipe). Déjà avancé : on n'y touche pas.
+- **Tickets jamais commencés** (ajout du 02/12, après MERLIN-2320 resté « Ouvert » une fois sa
+  PR mergée) : mes PR **ouvertes** sont lues aussi, drafts compris (j'en ouvre une dès le premier
+  commit). Un ticket encore à faire (catégorie de statut `new` : Ouvert, À faire, Rouvert) passe
+  en **En cours**, puis en Done Dev si la PR est mergée. La transition est choisie parmi celles du
+  ticket, comme `pickStartTransition` de `start-work` : `jira issue move` ne prend qu'un nom de
+  transition, qui change selon le projet (« In Progress » pour MERLIN, « En cours » pour PRS).
+  Un ticket **Rouvert** d'une PR mergée n'est pas touché : la réouverture est l'avis de quelqu'un.
+  `handled` garde aussi la paire d'un ticket trouvé déjà avancé (`<clé> <repo>#<n> ouverte` pour une
+  PR ouverte) : un ticket passé en Done Dev puis rouvert dans la semaine du merge reste rouvert.
 - **À moi seulement** : le ticket m'est assigné, ou n'est assigné à personne et j'en suis le
   rapporteur. Sinon : une notification, et il reste où il est.
 - **Action** : `jira issue move <clé> "Done Dev" --comment "PR <repo>#<n> mergée"`.
