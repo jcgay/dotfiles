@@ -35,3 +35,26 @@ printf '#!/usr/bin/env bash\necho "$*" >> "$CALLS"\n[[ "$*" != *--format=json* ]
 JSON='[{"branch":"m","path":"'$w/y/m'","kind":"worktree"},{"branch":"gone","kind":"branch"}]' \
   HOME=$tmp/home PATH=$tmp/bin:$PATH CALLS=$tmp/calls bash ./wt-prune --foreground > /dev/null 2>&1 || { echo "FAIL: yadm run exit $?"; exit 1; }
 [ ! -e "$w/y/m" ] && ! git --git-dir "$y/repo.git" rev-parse -q --verify m > /dev/null || { echo "FAIL: yadm worktree m not removed"; exit 1; }
+
+# --stale-days: removes with git the idle worktrees whose commits the remote has, keeps the others.
+rm -rf "$w"/*; s=$tmp/s
+git init -q --bare "$tmp/origin.git" && git init -q "$s" && git -C "$s" commit -q --allow-empty -m init
+git -C "$s" remote add origin "$tmp/origin.git" && git -C "$s" push -q origin main 2> /dev/null && git -C "$s" remote set-head origin main
+git -C "$s" worktree add -q "$w/s/pushed" -b pushed && git -C "$w/s/pushed" commit -q --allow-empty -m p && git -C "$s" push -q origin pushed 2> /dev/null
+git -C "$s" worktree add -q "$w/s/local" -b local && git -C "$w/s/local" commit -q --allow-empty -m l
+git -C "$s" worktree add -q "$w/s/dirty" -b dirty && touch "$w/s/dirty/new"
+git -C "$s" worktree add -q --detach "$w/s/pushed-watch" pushed
+git -C "$s" worktree add -q "$w/s/locked" -b locked && git -C "$s" worktree lock "$w/s/locked"
+# rebased into main: its own commit is on no remote, its patch is in origin/main
+git -C "$s" worktree add -q "$w/s/rebased" -b rebased && echo r > "$w/s/rebased/r" && git -C "$w/s/rebased" add r && git -C "$w/s/rebased" commit -q -m r
+git -C "$s" cherry-pick rebased > /dev/null && git -C "$s" push -q origin main 2> /dev/null
+printf '#!/usr/bin/env bash\necho "$*" >> "$CALLS"\n' > "$tmp/bin/wt"
+stale() { HOME=$tmp/home PATH=$tmp/bin:$PATH CALLS=$tmp/calls bash ./wt-prune --foreground "$@" 2>&1; }
+left() { ls "$w/s" | LC_ALL=C sort | tr '\n' ' '; }
+stale --stale-days 1 > /dev/null; [ "$(left)" = "dirty local locked pushed pushed-watch rebased " ] || { echo "FAIL: young worktrees removed: $(left)"; exit 1; }
+out=$(stale --stale-days 0 --dry-run); [ "$(left)" = "dirty local locked pushed pushed-watch rebased " ] || { echo "FAIL: dry run removed: $(left)"; exit 1; }
+[[ $out == *"Would remove stale pushed-watch"* ]] || { echo "FAIL: dry run output: $out"; exit 1; }
+stale --stale-days 0 > /dev/null || { echo "FAIL: stale run exit $?"; exit 1; }
+[ "$(left)" = "dirty local locked " ] || { echo "FAIL: stale run left: $(left)"; exit 1; }
+! git -C "$s" rev-parse -q --verify pushed > /dev/null && git -C "$s" rev-parse -q --verify local > /dev/null || { echo "FAIL: branches"; exit 1; }
+grep -q -- "step prune --foreground$" "$tmp/calls" || { echo "FAIL: --stale-days passed to wt"; exit 1; }
