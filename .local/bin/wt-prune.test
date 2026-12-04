@@ -58,3 +58,23 @@ stale --stale-days 0 > /dev/null || { echo "FAIL: stale run exit $?"; exit 1; }
 [ "$(left)" = "dirty local locked " ] || { echo "FAIL: stale run left: $(left)"; exit 1; }
 ! git -C "$s" rev-parse -q --verify pushed > /dev/null && git -C "$s" rev-parse -q --verify local > /dev/null || { echo "FAIL: branches"; exit 1; }
 grep -q -- "step prune --foreground$" "$tmp/calls" || { echo "FAIL: --stale-days passed to wt"; exit 1; }
+
+# --stale-watch-days: its own threshold for the detached *-watch worktrees, alone or with --stale-days.
+git -C "$s" worktree add -q "$w/s/pushed" pushed && git -C "$s" worktree add -q --detach "$w/s/pushed-watch" pushed
+stale --stale-days 1 --stale-watch-days 0 > /dev/null; [ "$(left)" = "dirty local locked pushed " ] || { echo "FAIL: watch threshold: $(left)"; exit 1; }
+git -C "$s" worktree add -q --detach "$w/s/pushed-watch" pushed
+stale --stale-watch-days 0 > /dev/null; [ "$(left)" = "dirty local locked pushed " ] || { echo "FAIL: watch only: $(left)"; exit 1; }
+
+# Kept: a worktree just created on an old commit (reflog), one outside ~/dev/agents-worktree, one
+# whose branch was deleted on the remote but not locally pruned, and an unpushed one when
+# origin/HEAD dangles (git cherry fails).
+git -C "$s" branch old pushed && GIT_COMMITTER_DATE='2001-01-01T00:00:00' git -C "$s" commit-tree -p old -m old 'old^{tree}' | xargs git -C "$s" branch -f old
+git -C "$s" push -q origin old 2> /dev/null && git -C "$s" worktree add -q "$w/s/old" old
+git -C "$s" worktree add -q "$tmp/outside" -b outside pushed
+git -C "$s" worktree add -q "$w/s/deleted" -b deleted && git -C "$w/s/deleted" commit -q --allow-empty -m d && git -C "$s" push -q origin deleted 2> /dev/null
+git --git-dir "$tmp/origin.git" branch -qD deleted
+stale --stale-days 1 > /dev/null; [ "$(left)" = "deleted dirty local locked old pushed " ] || { echo "FAIL: new worktree on an old commit removed: $(left)"; exit 1; }
+stale --stale-days 0 > /dev/null; [ "$(left)" = "deleted dirty local locked " ] && [ -d "$tmp/outside" ] || { echo "FAIL: deleted remote branch or outside: $(left)"; exit 1; }
+git -C "$s" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/gone
+stale --stale-days 0 > /dev/null; [ "$(left)" = "deleted dirty local locked " ] || { echo "FAIL: dangling origin/HEAD: $(left)"; exit 1; }
+out=$(stale --stale-days 14d); [ $? = 2 ] && [[ $out == *"number of days"* ]] || { echo "FAIL: non-numeric days: $out"; exit 1; }
