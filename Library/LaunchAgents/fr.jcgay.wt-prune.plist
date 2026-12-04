@@ -10,6 +10,8 @@
 		<string>--foreground</string>
 		<string>--stale-days</string>
 		<string>14</string>
+		<string>--stale-watch-days</string>
+		<string>7</string>
 	</array>
 	<!-- wt and git from Homebrew: /opt/homebrew on Apple Silicon, /usr/local on Intel -->
 	<key>EnvironmentVariables</key>

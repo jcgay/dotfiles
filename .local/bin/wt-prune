@@ -13,43 +13,54 @@
 # one (the PR watch's *-watch worktrees), and, without --yes, one whose project hooks were never
 # approved.
 #
-# --stale-days N also removes, with git, the worktrees idle for N days, integrated or not, detached
-# *-watch ones included (status-jc recreates a missing one on origin/<branch>). Idle is the later of
+# --stale-days N also removes, with git, the worktrees under ~/dev/agents-worktree idle for N days,
+# integrated or not, detached *-watch ones included (status-jc recreates a missing one on origin/<branch>). Idle is the later of
 # the HEAD commit and the last HEAD reflog entry (creation, checkout, commit): a worktree just
 # created on an old commit is not idle. One is kept when it has changes (untracked files included),
-# is locked, or has a commit found on no remote whose patch is not in origin/HEAD either: nothing
-# is lost that the remote does not have.
+# is locked, or has a commit found on no remote (after a `git fetch --prune`) whose patch is not in
+# origin/HEAD either. Ignored files (.env, local config) go with the worktree. --stale-watch-days N
+# gives the detached *-watch ones their own threshold.
 
 set -uo pipefail
 
-stale_days= args=()
+stale_days= watch_days= args=()
 while [ $# -gt 0 ]; do
   case $1 in
     --stale-days) stale_days=${2:?--stale-days needs a number of days}; shift 2 ;;
     --stale-days=*) stale_days=${1#*=}; shift ;;
+    --stale-watch-days) watch_days=${2:?--stale-watch-days needs a number of days}; shift 2 ;;
+    --stale-watch-days=*) watch_days=${1#*=}; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
+[[ $stale_days$watch_days =~ ^[0-9]*$ ]] || { echo "wt-prune: --stale-days and --stale-watch-days take a number of days" >&2; exit 2; }
 dry_run=false; [[ " ${args[*]-} " == *" --dry-run "* ]] && dry_run=true
 
 # git on the repo of $main: the yadm repo is a git dir, worked on with --git-dir.
 gm() { if [ "$yadm" = true ]; then git --git-dir "$main" "$@"; else git -C "$main" "$@"; fi; }
 
-# Removes the worktrees of $main idle for $stale_days days (see the header). Non-zero on a failed removal.
+# Removes the worktrees of $main idle for $stale_days days, or $watch_days for a detached *-watch (see the header). Non-zero on a failed removal.
 prune_stale() {
-  local now base path branch st t r last idle label rc=0
+  local now root base path branch st t r last idle days label c rc=0
   now=$(date +%s)
+  root=$(cd ~/dev/agents-worktree && pwd -P) || return 1
+  # Stale remote-tracking refs would pass a deleted branch's commits as pushed.
+  gm fetch -q --prune origin || { echo "wt-prune: fetch failed in $main, stale removal skipped" >&2; return 0; }
   base=$(gm symbolic-ref -q --short refs/remotes/origin/HEAD)
   # path<TAB>branch of every worktree but the main one, the locked, the prunable and the bare ones.
   while IFS=$'\t' read -r path branch; do
+    [[ $path == "$root"/* ]] || continue
     st=$(git -C "$path" status --porcelain 2>/dev/null) && [ -z "$st" ] || continue
     t=$(git -C "$path" log -1 --format=%ct HEAD 2>/dev/null) || continue
     r=$(git -C "$path" log -g -1 --format=%gd --date=unix HEAD 2>/dev/null); r=${r##*\{}; r=${r%\}}
     last=$t; [[ $r =~ ^[0-9]+$ ]] && [ "$r" -gt "$last" ] && last=$r
     idle=$(( (now - last) / 86400 ))
-    [ "$idle" -ge "$stale_days" ] || continue
+    days=$stale_days
+    [ -z "$branch" ] && [[ $path == *-watch ]] && days=${watch_days:-$stale_days}
+    [ -n "$days" ] && [ "$idle" -ge "$days" ] || continue
     if [ -n "$(git -C "$path" rev-list -1 HEAD --not --remotes)" ]; then
-      [ -n "$base" ] && ! git -C "$path" cherry "$base" HEAD | grep -q '^+' || continue
+      # Any cherry failure (dangling origin/HEAD) keeps the worktree; no pipe into grep -q (SIGPIPE).
+      [ -n "$base" ] && c=$(git -C "$path" cherry "$base" HEAD) && [[ $c != *+* ]] || continue
     fi
     label=${branch:-${path##*/}}
     if $dry_run; then echo "Would remove stale $label worktree (idle $idle days)"; continue; fi
@@ -85,7 +96,7 @@ done | sort -u | {
       done < <(wt -C "$main" step prune --dry-run --format=json ${args[@]+"${args[@]}"} | jq -r '.[] | select(.kind == "worktree" and .branch) | [.path, .branch] | @tsv')
     fi
     wt -C "$main" step prune ${args[@]+"${args[@]}"} || { echo "wt-prune: failed in $main" >&2; failed+=("${main##*/}"); }
-    [ -z "$stale_days" ] || prune_stale || { echo "wt-prune: stale removal failed in $main" >&2; failed+=("${main##*/}"); }
+    [ -z "$stale_days$watch_days" ] || prune_stale || { echo "wt-prune: stale removal failed in $main" >&2; failed+=("${main##*/}"); }
   done
   # Nobody reads the log: say it now. Exit 1 also shows in `launchctl print` (checked by `dot`).
   if [ ${#failed[@]} -gt 0 ]; then
