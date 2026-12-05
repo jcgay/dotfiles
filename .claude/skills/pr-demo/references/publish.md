@@ -66,11 +66,11 @@ itself hangs. Then read the textarea every 3 s, up to 2 min, until it holds
 `https://github.com/user-attachments/assets/<uuid>`:
 
 ```bash
-playwright-cli -s=pr-demo-<N> --raw eval "document.querySelector('textarea[placeholder=\"Use Markdown to format your comment\"]').value"
+playwright-cli -s=pr-demo-<N> --raw eval "document.querySelector('textarea[aria-label=\"Markdown value\"]').value"
 ```
 
 Keep that URL, empty the textarea
-(`run-code "async page => { await page.locator('textarea[placeholder=\"Use Markdown to format your comment\"]').fill(''); }"`),
+(`run-code "async page => { await page.locator('textarea[aria-label=\"Markdown value\"]').fill(''); }"`),
 then `playwright-cli -s=pr-demo-<N> close`.
 
 One profile serves one browser at a time: when `open` fails because
