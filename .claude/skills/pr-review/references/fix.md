@@ -50,7 +50,10 @@ no-PR mode. `<base-sha>`, `<head>`, `headRefName`, `headRefOid` and
   the merged message (the original one plus that explanation) instead.
   git refuses `-m` with `--fixup=amend:` too: write the whole message, its
   first line `amend! <original subject>`, to a scratchpad file and run
-  `git commit -F <file>` without `--fixup`.
+  `git commit -F <file>` without `--fixup`. After that line and a blank
+  line comes the whole new message, its subject line included: git takes
+  everything after the blank line as the message, so leaving the subject
+  out makes the first paragraph the subject.
 - PR mode (and a PR whose diff GitHub refused), push: `git fetch origin <headRefName>`, then
   `git merge-base --is-ancestor origin/<headRefName> HEAD` must succeed, then
   `git push origin HEAD:refs/heads/<headRefName>`. Never force. Remote moved
