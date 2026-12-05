@@ -114,6 +114,14 @@ skill starts at step 4 (no video to get right, and the comment shows every
 request), show the scenario and go on to step 4 without waiting. An API
 capture that reaches a shared or deployed environment still waits.
 
+The feature reads data the section's data does not hold yet (a new column
+filled at the next sync, with sync disabled): the capture would show
+nothing new. Say so before starting anything, and offer: a sync the repo
+documents, synthetic data clearly marked as such (`references/publish.md`),
+or a database the user provides. `--auto`: stop and say why. Synthetic
+data only with the user's agreement: write it into the instance's copy,
+never into the user's data.
+
 ## 4. Start the app
 
 Check that every port the section uses is free:
@@ -164,6 +172,10 @@ Follow `references/publish.md`.
 ## 7. Tear down
 
 Stop each app you started with the section's stop command, or stop the
-background job you launched. Then `git -C "<root>" worktree remove --force`
+background job you launched. A command started with a relative path
+(`java -jar build/libs/...`) does not match `pkill -f <worktree path>`:
+find the PID with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, check that its
+working directory (`lsof -a -p <PID> -d cwd`) is your worktree, then
+`kill <PID>`. Then `git -C "<root>" worktree remove --force`
 each worktree you created. Check that the ports are free again. Leave the
 capture files: they are the only copy when the upload failed.

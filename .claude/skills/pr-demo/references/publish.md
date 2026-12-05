@@ -29,6 +29,9 @@ description. Keep GitHub's line breaks: each one shows in a comment.
 ````
 
 - No video (API demo): drop the 📹 lines.
+- Synthetic data: right after the first sentence, a `> ⚠️` line that says
+  which data is synthetic, how it was made, and that the rest is the PR
+  code. With `--narrate`, the last sentence of the video says it too.
 - `--compare` with two videos: one 📹 block per file, base first, each named.
 - `--narrate`: add "🔊 with sound" to the 📹 line, so the reviewer unmutes it
   (GitHub's player starts muted). Upload the mixed `pr-<N>.webm`, never
