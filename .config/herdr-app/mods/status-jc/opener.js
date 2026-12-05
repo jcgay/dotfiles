@@ -3,7 +3,7 @@
 import { exec, spaces, panes, machines, run, home, shared, setShared } from "herdr";
 import { watchPath, holdPause, toRelease, shows } from "./open.js";
 import { checkoutsOf } from "./watch.js";
-import { findClone, sh } from "./watcher.js";
+import { findClone, sh, startHooks } from "./watcher.js";
 
 const OPEN = "pr-open";
 const WATCH = "pr-watch";
@@ -39,6 +39,7 @@ async function folderFor(repo, number) {
   if ((await exec("test", ["-e", folder])).code !== 0) {
     await sh("git", ["-C", clone, "fetch", "origin", branch]);
     await sh("git", ["-C", clone, "worktree", "add", "--detach", folder, `origin/${branch}`]);
+    await startHooks(folder);
   }
   return { folder, draft: false };
 }

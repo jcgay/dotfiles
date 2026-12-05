@@ -21,6 +21,22 @@ export async function sh(cmd, args, cwd, timeout = 120000) {
   return r.stdout;
 }
 
+// worktrunk's pre-start hooks (.worktreeinclude copy, mise trust) on a worktree made with git worktree add.
+// A failure goes to the journal, never thrown: the worktree is there and the next round would not run them again.
+// `user:` only: the repo's own .config/wt.toml comes from the PR branch, its commands are not run unasked.
+export async function startHooks(path) {
+  let why;
+  try {
+    const r = await exec("wt", ["-C", path, "hook", "pre-start", "user:"], { timeout: 600000 });
+    // wt writes its progress to stderr too: the failure is the ✗ line, else the last one.
+    const lines = (r.stderr ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (r.code !== 0) why = lines.find((l) => l.startsWith("✗")) ?? lines.at(-1) ?? `code ${r.code}`;
+  } catch (e) {
+    why = e?.message ?? String(e);
+  }
+  if (why) await appendJournal([{ key: null, text: `erreur : hooks pre-start de ${path} : ${why}` }]);
+}
+
 // Whether two commits have the same tree: true, false, or null when gh cannot tell (a sha gone after a force-push).
 // trees: sha -> tree sha, kept across rounds (a commit's tree never changes).
 // shortcut: a failed lookup is asked again each round (one gh call per such PR), cache failures if the rate limit suffers
@@ -140,6 +156,7 @@ export async function prepareWorktree(clone, repo, branch, paused = () => false)
   }
   if ((await exec("test", ["-e", path])).code !== 0) {
     await sh("git", ["-C", clone, "worktree", "add", "--detach", path, `origin/${branch}`]);
+    await startHooks(path);
     return { path };
   }
   // Unpushed: commits on top of what the watch checked out and of anything origin/<branch> pointed to,
