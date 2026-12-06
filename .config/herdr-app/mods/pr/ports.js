@@ -31,6 +31,8 @@ export class Ports {
     const now = Date.now();
     const published = shared("ports");
     const rows = portRows(published, spaces());
+    const here = spaces().find((s) => s.active)?.id;
+    const error = shared("ports-error");
     // A gone row takes its state along: a later process on the same pid:port starts clean.
     const live = new Set(rows.map((r) => r.id));
     for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
@@ -38,7 +40,7 @@ export class Ports {
     const dot = (id, state) => (state === "up" ? div().bg(t.done)
       : div().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 }))
       .id(id).size(7).rounded(4).flex_none().tooltip(DOT_TIP[state]).accessibility_label(DOT_TIP[state]);
-    const link = (id, text, tip, onClick) => div().id(id).flex_none().cursor_pointer().hover((s) => s.text_color(t.accent))
+    const link = (id, text, tip, onClick) => div().id(id).cursor_pointer().hover((s) => s.text_color(t.accent))
       .tooltip(tip).accessibility_label(tip).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
 
     const row = (r) => {
@@ -59,9 +61,13 @@ export class Ports {
         .child(armed ? "Confirmer ?" : "Arrêter");
       return v_flex().gap(2)
         .child(h_flex().gap(8).items_center()
-          .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur", () => exec("open", [`http://localhost:${r.port}/`])))
+          // A fixed cell: :4000 and :5173 differ in width, and the dots and space names must line up.
+          .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur", () => exec("open", [`http://localhost:${r.port}/`])).w(44).flex_none())
           .child(dot(`ports-state-${r.id}`, stop === "stopping" ? "stopping" : r.state))
-          .child(div().flex_1().min_w(0).truncate().child(link(`ports-space-${r.id}`, r.spaceName, "Aller au space", () => run("space.select", { id: r.spaceId }))))
+          // The shown space in bold: its ports are also in the status bar, the others are why this panel exists.
+          .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+            .child(link(`ports-space-${r.id}`, r.spaceName, r.spaceId === here ? "Space affiché" : "Aller au space", () => run("space.select", { id: r.spaceId }))
+              .min_w(0).truncate().when(r.spaceId === here, (e) => e.font_semibold())))
           .child(div().id(`ports-process-${r.id}`).flex_none().text_size(11).text_color(t.dim)
             .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(r.command))
           .child(stopButton))
@@ -69,7 +75,10 @@ export class Ports {
     };
 
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(div().font_semibold().child("Ports des spaces"));
+      .child(div().font_semibold().child("Ports des spaces")).child(div().flex_1())
+      .when(Boolean(error), (e) => e.child(div().id("ports-error").min_w(0).truncate().text_size(11).text_color(t.blocked)
+        .tooltip(`Liste du dernier tour réussi. status-jc : ${error}`).child("liste figée")))
+      .when(!error && rows.length > 0, (e) => e.child(div().text_size(11).text_color(t.dim).child(`${rows.length} port${rows.length > 1 ? "s" : ""}`)));
     return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)
       .text_color(t.foreground).text_size(13)
       .child(header)

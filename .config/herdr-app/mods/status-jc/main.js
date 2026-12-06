@@ -196,6 +196,7 @@ export default class WorkspaceStatus extends View {
     cx.spawn(async (cx) => {
       try {
         const listen = await exec("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"], { timeout: 4000 });
+        this.portsError = null;
         const byPid = parseListeners(listen.stdout);
         if (byPid.size === 0) { this.ports = []; this.mapped = null; return; }
         const commands = parseCommands(listen.stdout);
@@ -235,11 +236,14 @@ export default class WorkspaceStatus extends View {
         }));
       } catch (e) {
         console.log("ports:", e?.message ?? e);
+        // The last list stays published: the ports panel says it is no longer current.
+        this.portsError = String(e?.message ?? e);
       } finally {
         // The ports panel (pr, view "ports") reads them; setShared re-renders every mod, so only on a change.
         const list = this.ports.map(({ pid, port, space, command, args, cwd, state }) => ({ pid, port, space, command, args, cwd, state }));
         const text = JSON.stringify(list);
         if (text !== this.published) { this.published = text; setShared("ports", list); }
+        if ((this.portsError ?? null) !== (this.publishedError ?? null)) { this.publishedError = this.portsError ?? null; setShared("ports-error", this.publishedError); }
         this.busy = false;
         if (this.again) this.refresh(cx);
         cx.notify();

@@ -27,7 +27,7 @@ Les ports sont relus toutes les 5 s, et tout de suite quand tu changes de space 
 3. Le space d'un listener : le premier terminal Herdr parmi ses ancêtres (`npm run dev` lancé dans un tab). Sinon, le space dont un pane a pour dossier le plus profond qui contient son dossier courant (un JVM lancé par le démon Gradle n'est pas un descendant, mais tourne dans le worktree). Les spaces distants et les panes ouverts sur `~` ne comptent pas. Un process dont le parent écoute sur le même port (workers de nginx, gunicorn, cluster node) est écarté : une ligne et un `curl` par serveur, et Arrêter vise le maître.
 4. Les ports de tous les spaces (le panneau Ports les liste tous) sont interrogés par `curl -m 2 http://127.0.0.1:<port>/` : un port inconnu ou pas encore `up` à chaque tour, un port `up` toutes les 30 s.
 5. `up` si le code HTTP est entre 1 et 499, ou si curl sort en 52/56 (réponse vide ou coupée : une base de données, pas du HTTP, mais le port est ouvert). Tout le reste (500+, refus, timeout) : `starting`.
-6. La liste de tous les spaces est publiée dans `shared("ports")` (`{ pid, port, space, command, args, cwd, state }`, triée par port), seulement quand elle change : `setShared` redessine tous les mods. La vue `ports` du mod `pr` la lit.
+6. La liste de tous les spaces est publiée dans `shared("ports")` (`{ pid, port, space, command, args, cwd, state }`, triée par port), seulement quand elle change : `setShared` redessine tous les mods. Un tour qui échoue (`lsof` qui dépasse 4 s, un `ps` en erreur) laisse la dernière liste et publie son erreur dans `shared("ports-error")` (`null` au tour réussi suivant). La vue `ports` du mod `pr` lit les deux.
 
 ## Surveillance des PR
 
