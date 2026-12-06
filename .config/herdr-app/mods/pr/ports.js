@@ -157,7 +157,8 @@ export class Ports {
       .border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)
       .track_focus(this.handle).on_key_down(onKey).on_mouse_down("left", () => this.handle.focus())
       .child(header)
-      .when(all.length > 0, (e) => e.child(filterField))
+      // Five rows read at a glance: the field shows past that, or once the list has the keys (/ must reach it), or while it filters.
+      .when(all.length > 5 || (keyboard && all.length > 0) || Boolean(query), (e) => e.child(filterField))
       .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).py(10).gap(2).text_size(12)
         .children(rows.length ? rows.map(row) : [div().px(6).text_color(t.muted).child(empty)]))
       .when(keyboard, (e) => e.child(keysHint));
