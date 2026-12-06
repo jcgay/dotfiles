@@ -74,7 +74,7 @@ export default class PullRequest extends View {
     // A watch row's right-click menu: a popup copy of this mod (menu.js).
     if (this.view === "menu") { this.menu = new WatchMenu(cx); return; }
     // The ports panel only reads shared("ports"): status-jc re-renders it.
-    if (this.view === "ports") { this.ports = new Ports(); return; }
+    if (this.view === "ports") { this.ports = new Ports(cx); return; }
     // The CI panel is its own file; this copy only hands it the timer and the render.
     if (this.view === "ci") {
       this.ci = new Ci();
@@ -217,7 +217,7 @@ export default class PullRequest extends View {
 
   render(cx) {
     if (this.view === "menu") return this.menu.render(cx);
-    if (this.view === "ports") return this.ports.render(cx, theme());
+    if (this.view === "ports") return this.ports.render(cx, theme(), visible("ports"));
     // Opening the panel, or another space or pane while it is open, asks again.
     const shown = visible(this.view);
     if (this.view === "ci") {

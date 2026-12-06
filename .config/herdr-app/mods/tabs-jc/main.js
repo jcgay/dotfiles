@@ -54,8 +54,8 @@ export default class Tabs extends View {
     if (panel && !panel.hidden && body?.active === id) run("layout.hide", { id: "panel" });
     else {
       run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" });
-      // The watch list and Ardoise take the keyboard when opened on purpose (button, key), not when a space switch restores them.
-      if (id === "watch" || id === "ardoise") setShared(`${id}-focus`, Date.now());
+      // The watch list, the ports and Ardoise take the keyboard when opened on purpose (button, key), not when a space switch restores them.
+      if (id === "watch" || id === "ports" || id === "ardoise") setShared(`${id}-focus`, Date.now());
     }
   }
 

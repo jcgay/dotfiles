@@ -316,3 +316,9 @@ export function processTip({ args, cwd }, home) {
   const folder = cwd && home && (cwd === home || cwd.startsWith(`${home}/`)) ? `~${cwd.slice(home.length)}` : cwd ?? "";
   return [line, folder].filter(Boolean).join("\n");
 }
+
+// The ports panel's filter (/): every typed word in « :port space process », case aside.
+export function portMatches(row, query) {
+  const text = `:${row.port} ${row.spaceName} ${row.command ?? ""}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
+}

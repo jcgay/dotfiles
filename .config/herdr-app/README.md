@@ -144,7 +144,7 @@ Bouton CI (icône lecture dans un cercle) après « Surveillance des PR », ou `
 
 ### Panneau Ports des spaces
 
-Bouton Ports (icône prise) après CI, ou `⌘⇧K` : les ports ouverts par les programmes de **tous** les spaces locaux, que la barre d'état ne montre que pour le space affiché. Une ligne par port avec son space et son process (`:8080 ● MERLIN-2303 java`) : clic sur le port = ouvre `http://localhost:<port>/`, clic sur le space = y aller, **Arrêter** deux fois = `kill` (SIGTERM). Pour trouver qui occupe un port, ou voir le serveur d'un autre space sans y aller. Calculé par `status-jc` (mêmes règles que la barre). Détails : `docs/2026-12-06-ports-panel-design.md`.
+Bouton Ports (icône prise) après CI, ou `⌘⇧K` : les ports ouverts par les programmes de **tous** les spaces locaux, que la barre d'état ne montre que pour le space affiché. Une ligne par port avec son space et son process (`:8080 ● MERLIN-2303 java`) : clic sur le port = ouvre `http://localhost:<port>/`, clic sur le space = y aller, ✕ deux fois = `kill` (SIGTERM). Au clavier : ↑/↓, Entrée ouvre, `g` va au space, `x` deux fois arrête, `/` filtre, Échap rend le terminal. Pour trouver qui occupe un port, ou voir le serveur d'un autre space sans y aller. Calculé par `status-jc` (mêmes règles que la barre). Détails : `docs/2026-12-06-ports-panel-design.md`.
 
 ### Panneau Journal
 
