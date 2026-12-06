@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Ouvrir un projet", "overlay": { "kind": "dialog", "modal": true, "width": 520, "height": 420 } }
+{"place":"none","title":"Ouvrir un projet","overlay":{"kind":"dialog","modal":true,"width":520,"height":420},"palette":[{"title":"Ouvrir un projet","command":"mod.open","args":{"name":"projects"},"words":"repo space dev"}]}

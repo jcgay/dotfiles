@@ -1,6 +1,6 @@
 # start-work (`⌘⇧J`)
 
-Notre mod (pas un clone de Herdr) pour commencer un ticket en un geste : un ticket Jira, une issue GitHub ou un travail sans ticket part dans un nouveau worktree avec Claude, et une PR se reprend sur sa propre branche. Le raccourci est dans `keys.json` : `"cmd-shift-j": "mod.open:start-work"`.
+Notre mod (pas un clone de Herdr) pour commencer un ticket en un geste : un ticket Jira, une issue GitHub ou un travail sans ticket part dans un nouveau worktree avec Claude, et une PR se reprend sur sa propre branche. Le raccourci est dans `keys.json` : `"cmd-shift-j": "mod.open:start-work"`. La palette le propose aussi (« Commencer un travail », clé `palette` de `mod.json`).
 
 ## 1. Ce que ça fait
 

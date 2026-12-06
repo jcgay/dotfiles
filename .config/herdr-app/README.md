@@ -47,7 +47,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 
 | Touche | Action |
 |---|---|
-| `⌘⇧P` | Palette de commandes (tout ce que Herdr sait faire) |
+| `⌘⇧P` | Palette de commandes (tout ce que Herdr sait faire), avec nos mods (groupe « Mod ») : Commencer un travail, Ouvrir un projet, et les panneaux PR, Surveillance, CI, Journal et Ardoise |
 | `⌘P` | Picker : aller à un tab, un space ou un agent (ceux qui t'attendent en premier ; `⌃D` ferme le tab sélectionné) |
 | `⌘⇧O` | **projects** : ouvrir un space sur un dépôt de `~/dev` (ou aller à celui déjà ouvert) |
 | `⌘⇧J` | **start-work** : démarrer un ticket Jira / une issue, ou reprendre une PR, dans un worktree avec Claude (§4) |

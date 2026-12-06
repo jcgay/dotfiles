@@ -1,6 +1,33 @@
 {
   "place": "none",
   "title": "Tabs",
+  "palette": [
+    {
+      "title": "Panneau PR",
+      "command": "tabs-jc.panel:pr",
+      "words": "pull request github"
+    },
+    {
+      "title": "Panneau surveillance des PR",
+      "command": "tabs-jc.panel:watch",
+      "words": "watch pr"
+    },
+    {
+      "title": "Panneau CI",
+      "command": "tabs-jc.panel:ci",
+      "words": "jenkins build actions"
+    },
+    {
+      "title": "Panneau journal",
+      "command": "tabs-jc.panel:journal",
+      "words": "log watch merge"
+    },
+    {
+      "title": "Panneau Ardoise",
+      "command": "tabs-jc.panel:ardoise",
+      "words": "tâches todo"
+    }
+  ],
   "cloned_from": {
     "name": "tabs",
     "version": "0.1.15"

@@ -1,6 +1,6 @@
 # projects (`⌘⇧O`)
 
-Notre mod (pas un clone de Herdr) : ouvrir un space sur un de mes projets de `~/dev` en tapant quelques lettres. Le raccourci est dans `keys.json` : `"cmd-shift-o": "mod.open:projects"`. Le bouton dossier de l'en-tête de `spaces-jc` l'ouvre aussi. Design : [`docs/2026-11-23-projects-picker-design.md`](../../docs/2026-11-23-projects-picker-design.md).
+Notre mod (pas un clone de Herdr) : ouvrir un space sur un de mes projets de `~/dev` en tapant quelques lettres. Le raccourci est dans `keys.json` : `"cmd-shift-o": "mod.open:projects"`. La palette le propose aussi (« Ouvrir un projet », clé `palette` de `mod.json`). Le bouton dossier de l'en-tête de `spaces-jc` l'ouvre aussi. Design : [`docs/2026-11-23-projects-picker-design.md`](../../docs/2026-11-23-projects-picker-design.md).
 
 ## Ce que ça fait
 
