@@ -1,6 +1,9 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand, focused } from "herdr";
+
+// What reading mode hides around the focused pane (the tab bar stays: it hosts the command that brings them back).
+const READING_HIDE = ["sidebar", "panel", "status"];
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -34,11 +37,13 @@ export default class Tabs extends View {
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    try { this.reading = JSON.parse(localStorage.getItem("reading") ?? "null"); } catch { this.reading = null; }
     // keys.json binds "tabs-jc.panel:<id>", same toggle as the panel buttons.
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
         if (typeof c === "string" && c.startsWith("panel:")) this.togglePanel(c.slice(6));
+        else if (c === "reading") this.toggleReading();
         cx.notify();
       }
     });
@@ -52,6 +57,48 @@ export default class Tabs extends View {
       // The watch list and Ardoise take the keyboard when opened on purpose (button, key), not when a space switch restores them.
       if (id === "watch" || id === "ardoise") setShared(`${id}-focus`, Date.now());
     }
+  }
+
+  // Reading mode: hides the sidebar, the side panel and the status bar, zooms the
+  // focused pane, then the second press shows what was shown and unzooms what it zoomed.
+  // The state is kept in localStorage: Herdr keeps hidden blocks across a restart,
+  // a mod reload or a layout switch, and the key must still bring them back.
+  setReading(state) {
+    this.reading = state;
+    if (state) localStorage.setItem("reading", JSON.stringify(state));
+    else localStorage.removeItem("reading");
+  }
+
+  toggleReading() {
+    const root = layout();
+    const hidden = (id) => { const n = find(root, id); return !n || !!n.hidden; }; // no `hidden` field: shown
+    if (this.reading) {
+      const { shown = [], zoomed = null, space = null } = this.reading;
+      const live = shown.some(hidden) || (zoomed && panes().find((p) => p.pane === zoomed)?.zoomed);
+      this.setReading(null);
+      // Everything put back by hand: a stale state, this press enters again.
+      if (live) {
+        // Another space now: syncPanel restores that space's own panel instead.
+        const other = space !== spaces().find((s) => s.active)?.id;
+        for (const id of shown) if (!(id === "panel" && other)) run("layout.show", { id });
+        if (zoomed && panes().find((p) => p.pane === zoomed)?.zoomed) run("pane.zoom", { pane: zoomed });
+        return;
+      }
+    }
+    // The side panel may have the keyboard (watch list, Ardoise): give it to the tab's pane, or it stays in a hidden block.
+    const tab = focused()?.tab, inTab = panes().filter((p) => p.tab === tab);
+    let pane = panes().find((p) => p.pane === focused()?.pane);
+    if (!pane) {
+      pane = inTab.find((p) => p.focused) ?? inTab[0];
+      if (pane) run("pane.focus", { pane: pane.pane });
+    }
+    const shown = READING_HIDE.filter((id) => !hidden(id));
+    // pane.zoom on a zoomed pane unzooms it, and a lone pane does not zoom.
+    const zoomed = pane && !pane.zoomed && inTab.some((p) => p.pane !== pane.pane) ? pane.pane : null;
+    if (!shown.length && !zoomed) return; // nothing to do: no mode to leave later
+    this.setReading({ shown, zoomed, space: spaces().find((s) => s.active)?.id ?? null });
+    for (const id of shown) run("layout.hide", { id });
+    if (zoomed) run("pane.zoom", { pane: zoomed });
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
@@ -81,6 +128,7 @@ export default class Tabs extends View {
   // (closed if it never had one), and opening or closing it records it.
   syncPanel(space, panel, body, enabled) {
     if (!space || !panel) return;
+    if (this.reading) return; // the panel hidden by reading mode is not a choice for this space
     const now = panel.hidden ? null : body?.active ?? null;
     if (space.id !== this.space) {
       const first = this.space === undefined;

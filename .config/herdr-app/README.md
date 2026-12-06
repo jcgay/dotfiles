@@ -79,6 +79,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 | `⌘D` / `⌘⇧D` | Split à droite / en bas |
 | `⌘⇧W` | Fermer le pane (tue son terminal) |
 | `⌘⇧Entrée` | Zoomer / dézoomer le pane |
+| `⌘⌥Entrée` | **Mode lecture** : masque la sidebar, le panneau latéral et la barre d'état et zoome le pane ; la même touche remet la vue d'avant |
 | `⌘⌥←↑→↓` | Aller au pane voisin |
 | `⌘⌥⇧←↑→↓` | Échanger avec le pane voisin |
 

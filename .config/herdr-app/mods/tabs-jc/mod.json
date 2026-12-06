@@ -26,6 +26,11 @@
       "title": "Panneau Ardoise",
       "command": "tabs-jc.panel:ardoise",
       "words": "tâches todo"
+    },
+    {
+      "title": "Mode lecture (terminal au maximum)",
+      "command": "tabs-jc.reading",
+      "words": "plein écran zoom lire focus"
     }
   ],
   "cloned_from": {
