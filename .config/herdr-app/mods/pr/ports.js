@@ -1,7 +1,7 @@
 // The ports panel (view "ports"): every local space's listening ports, from status-jc's shared("ports").
 // Runs no lsof or curl: setShared re-renders it when status-jc publishes a change. Only open and kill.
 // Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, run, spaces, shared, home } from "herdr";
 import { portRows, stopState, STUCK_MS, processTip } from "./model.js";
@@ -40,25 +40,30 @@ export class Ports {
     const dot = (id, state) => (state === "up" ? div().bg(t.done)
       : div().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 }))
       .id(id).size(7).rounded(4).flex_none().tooltip(DOT_TIP[state]).accessibility_label(DOT_TIP[state]);
-    const link = (id, text, tip, onClick) => div().id(id).cursor_pointer().hover((s) => s.text_color(t.accent))
-      .tooltip(tip).accessibility_label(tip).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
+    // Underlined on hover, as a link: the port opens the browser, the space goes there.
+    const link = (id, text, tip, onClick) => div().id(id).cursor_pointer().hover((s) => s.text_color(t.accent).underline())
+      .role("link").tooltip(tip).accessibility_label(`${tip} : ${text}`).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
 
     const row = (r) => {
       const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
       const stop = stopState(this.stopping[r.id], now);
       const note = stop === "stuck" ? "Toujours là après 10 s : SIGTERM ignoré, ou relancé par un superviseur (nodemon, devtools, bootRun)."
         : this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
+      // A ✕ at rest, as the CI panel's row icons: the word « Arrêter » on every row outweighed the ports.
+      // Armed, it says « Confirmer ? » in full: the second click kills.
+      const stopTip = `Arrêter ${r.command || "le process"} (kill ${r.pid})`;
       const stopButton = stop === "stopping" ? div().flex_none().h(20).px(4).text_size(11).text_color(t.dim).child("arrêt…")
-        : h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
-        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
-        .tooltip(`Arrêter ${r.command || "le process"} (kill ${r.pid})`)
+        : h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).items_center().justify_center().rounded(4).text_size(11)
+        .when(armed, (e) => e.px(4)).when(!armed, (e) => e.w(20))
+        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
+        .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
         .on_click((_e, cx) => {
           cx.stop_propagation();
           if (armed) this.kill(cx, r);
           else { this.confirms[r.id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }
           cx.notify();
         })
-        .child(armed ? "Confirmer ?" : "Arrêter");
+        .child(armed ? "Confirmer ?" : svg("mods/pane/close.svg").size(12));
       return v_flex().gap(2)
         .child(h_flex().gap(8).items_center()
           // A fixed cell: :4000 and :5173 differ in width, and the dots and space names must line up.
