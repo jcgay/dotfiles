@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseCommands, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -223,9 +223,10 @@ export default class WorkspaceStatus extends View {
           if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "" });
         }
         found.sort((a, b) => a.port - b.port);
+        const servers = dropWorkers(found, this.mapped.parents);
         // curl every space's ports (the ports panel lists them all); rebuilt from this round's listeners, so a gone one is dropped.
         const previous = new Map(this.ports.map((p) => [`${p.pid}:${p.port}`, p]));
-        this.ports = await Promise.all(healthPlan(found, previous, Date.now()).map(async ({ ask, ...f }) => {
+        this.ports = await Promise.all(healthPlan(servers, previous, Date.now()).map(async ({ ask, ...f }) => {
           if (!ask) return f;
           const r = await exec("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", "-m", "2", `http://127.0.0.1:${f.port}/`], { timeout: 4000 }).catch(() => null);
           return { ...f, state: r ? health(r.stdout.trim(), r.code) : "starting", at: Date.now() };

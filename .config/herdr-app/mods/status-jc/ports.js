@@ -1,6 +1,6 @@
 // Which listening TCP ports belong to which space. Pure: fed with command output.
 
-// `lsof -nP -iTCP -sTCP:LISTEN -Fpn` → Map pid → Set of ports.
+// `lsof -nP -iTCP -sTCP:LISTEN -Fpcn` → Map pid → Set of ports.
 export function parseListeners(out) {
   const byPid = new Map();
   let pid = null;
@@ -61,6 +61,14 @@ export function spaceOf(pid, { parents, shells, cwds, roots }) {
     .filter((r) => cwd === r.folder || cwd.startsWith(r.folder + "/"))
     .sort((a, b) => b.folder.length - a.folder.length)[0];
   return hit?.space ?? null;
+}
+
+// A server whose workers share its socket (nginx, gunicorn, node cluster) lists each worker on its port:
+// keep the process whose parent does not hold that port too, so one row, one curl, and Arrêter hits the master.
+// found: [{ pid, port, ... }]; parents: Map pid → ppid.
+export function dropWorkers(found, parents) {
+  const holders = new Set(found.map((f) => `${f.pid}:${f.port}`));
+  return found.filter((f) => !holders.has(`${parents.get(f.pid)}:${f.port}`));
 }
 
 // curl's verdict on http://127.0.0.1:<port>/ → "up" | "starting".

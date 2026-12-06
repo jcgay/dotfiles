@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/ports.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListeners, parseCommands, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
 
 test("listeners dedupe IPv4/IPv6 and drop ephemeral ports", () => {
   const m = parseListeners("p10\nf5\nn*:8108\nf6\nn[::1]:8108\np11\nf3\nn127.0.0.1:52698\n");
@@ -52,4 +52,11 @@ test("parseCommands keeps each listener's command name", () => {
   const m = parseCommands("p10\ncjava\nf5\nn*:8080\np11\ncnode\nf3\nn*:3000\n");
   assert.equal(m.get(10), "java");
   assert.equal(m.get(11), "node");
+});
+
+test("dropWorkers keeps a server's master, not the workers sharing its port", () => {
+  const parents = new Map([[11, 10], [12, 10], [10, 1], [20, 1]]);
+  const found = [{ pid: 10, port: 80 }, { pid: 11, port: 80 }, { pid: 12, port: 80 }, { pid: 20, port: 80 }, { pid: 11, port: 9000 }];
+  // 20 is no child of 10: another process on the same port (IPv4 / IPv6) keeps its row.
+  assert.deepEqual(dropWorkers(found, parents).map((f) => `${f.pid}:${f.port}`), ["10:80", "20:80", "11:9000"]);
 });
