@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, portRows, stopState, STUCK_MS } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, portRows, stopState, STUCK_MS, processTip } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -332,4 +332,10 @@ test("stopState: stopping right after the kill, stuck once the row outlives STUC
   assert.equal(stopState(undefined, 5000), null);
   assert.equal(stopState(1000, 1000 + STUCK_MS - 1), "stopping");
   assert.equal(stopState(1000, 1000 + STUCK_MS), "stuck");
+});
+
+test("processTip: the command line, cut, then the folder from ~", () => {
+  assert.equal(processTip({ args: "java -jar api.jar", cwd: "/Users/me/dev/arthur" }, "/Users/me"), "java -jar api.jar\n~/dev/arthur");
+  assert.equal(processTip({ args: "x".repeat(300), cwd: "" }, "/Users/me"), `${"x".repeat(199)}…`);
+  assert.equal(processTip({ args: "", cwd: "" }, "/Users/me"), "");
 });

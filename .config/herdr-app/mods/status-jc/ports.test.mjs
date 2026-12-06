@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/ports.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListeners, parseCommands, dropWorkers, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
 
 test("listeners dedupe IPv4/IPv6 and drop ephemeral ports", () => {
   const m = parseListeners("p10\nf5\nn*:8108\nf6\nn[::1]:8108\np11\nf3\nn127.0.0.1:52698\n");
@@ -59,4 +59,11 @@ test("dropWorkers keeps a server's master, not the workers sharing its port", ()
   const found = [{ pid: 10, port: 80 }, { pid: 11, port: 80 }, { pid: 12, port: 80 }, { pid: 20, port: 80 }, { pid: 11, port: 9000 }];
   // 20 is no child of 10: another process on the same port (IPv4 / IPv6) keeps its row.
   assert.deepEqual(dropWorkers(found, parents).map((f) => `${f.pid}:${f.port}`), ["10:80", "20:80", "11:9000"]);
+});
+
+test("parseArgs keeps each process's command line, and parseParents still reads its ppid", () => {
+  const out = "  10     1 /usr/bin/java -jar build/libs/api.jar --server.port=8080\n  11    10 node  server.js\n";
+  assert.equal(parseArgs(out).get(10), "/usr/bin/java -jar build/libs/api.jar --server.port=8080");
+  assert.equal(parseArgs(out).get(11), "node  server.js");
+  assert.equal(parseParents(out).get(11), 10);
 });

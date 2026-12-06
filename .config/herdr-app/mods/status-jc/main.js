@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseCommands, dropWorkers, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -203,10 +203,12 @@ export default class WorkspaceStatus extends View {
         const pids = new Set(byPid.keys());
         if (!stillMapped(pids, this.mapped, Date.now())) {
           const [ps, cwd] = await Promise.all([
-            exec("ps", ["-axo", "pid=,ppid="], { timeout: 4000 }),
+            exec("ps", ["-axo", "pid=,ppid=,args="], { timeout: 4000 }),
             exec("lsof", ["-a", "-d", "cwd", "-Fn", "-p", [...pids].join(",")], { timeout: 4000 }),
           ]);
-          this.mapped = { at: Date.now(), pids, parents: parseParents(ps.stdout), cwds: parseCwds(cwd.stdout) };
+          // Only the listeners' command lines are kept: a JVM's runs to kilobytes.
+          const args = parseArgs(ps.stdout);
+          this.mapped = { at: Date.now(), pids, parents: parseParents(ps.stdout), args: new Map([...pids].map((p) => [p, args.get(p)])), cwds: parseCwds(cwd.stdout) };
         }
         const shells = new Map();
         for (const t of terminals()) if (t.pid && t.labels?.["herdr.space"]) shells.set(t.pid, t.labels["herdr.space"]);
@@ -220,7 +222,7 @@ export default class WorkspaceStatus extends View {
         const found = [];
         for (const [pid, ports] of byPid) {
           const space = spaceOf(pid, ctx);
-          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "" });
+          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd: this.mapped.cwds.get(pid) ?? "" });
         }
         found.sort((a, b) => a.port - b.port);
         const servers = dropWorkers(found, this.mapped.parents);
@@ -235,7 +237,7 @@ export default class WorkspaceStatus extends View {
         console.log("ports:", e?.message ?? e);
       } finally {
         // The ports panel (pr, view "ports") reads them; setShared re-renders every mod, so only on a change.
-        const list = this.ports.map(({ pid, port, space, command, state }) => ({ pid, port, space, command, state }));
+        const list = this.ports.map(({ pid, port, space, command, args, cwd, state }) => ({ pid, port, space, command, args, cwd, state }));
         const text = JSON.stringify(list);
         if (text !== this.published) { this.published = text; setShared("ports", list); }
         this.busy = false;

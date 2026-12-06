@@ -3,8 +3,8 @@
 // Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, run, spaces, shared } from "herdr";
-import { portRows, stopState, STUCK_MS } from "./model.js";
+import { exec, run, spaces, shared, home } from "herdr";
+import { portRows, stopState, STUCK_MS, processTip } from "./model.js";
 
 const CONFIRM_MS = 4000; // « Arrêter » arms « Confirmer ? » this long, as the PR panel's squash
 const NOTE_MS = 300000; // a failed kill stays under its row this long
@@ -34,8 +34,10 @@ export class Ports {
     // A gone row takes its state along: a later process on the same pid:port starts clean.
     const live = new Set(rows.map((r) => r.id));
     for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
-    const dot = (state) => state === "up" ? div().size(7).rounded(4).flex_none().bg(t.done)
-      : div().size(7).rounded(4).flex_none().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 });
+    const DOT_TIP = { up: "Répond", starting: "Démarre : pas encore de réponse HTTP", stopping: "Arrêt en cours" };
+    const dot = (id, state) => (state === "up" ? div().bg(t.done)
+      : div().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 }))
+      .id(id).size(7).rounded(4).flex_none().tooltip(DOT_TIP[state]).accessibility_label(DOT_TIP[state]);
     const link = (id, text, tip, onClick) => div().id(id).flex_none().cursor_pointer().hover((s) => s.text_color(t.accent))
       .tooltip(tip).accessibility_label(tip).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
 
@@ -58,9 +60,10 @@ export class Ports {
       return v_flex().gap(2)
         .child(h_flex().gap(8).items_center()
           .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur", () => exec("open", [`http://localhost:${r.port}/`])))
-          .child(stop === "stopping" ? dot("starting") : dot(r.state))
+          .child(dot(`ports-state-${r.id}`, stop === "stopping" ? "stopping" : r.state))
           .child(div().flex_1().min_w(0).truncate().child(link(`ports-space-${r.id}`, r.spaceName, "Aller au space", () => run("space.select", { id: r.spaceId }))))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(r.command))
+          .child(div().id(`ports-process-${r.id}`).flex_none().text_size(11).text_color(t.dim)
+            .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(r.command))
           .child(stopButton))
         .when(Boolean(note), (e) => e.child(div().pl(15).text_size(11).text_color(t.muted).child(note)));
     };
@@ -71,6 +74,6 @@ export class Ports {
       .text_color(t.foreground).text_size(13)
       .child(header)
       .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().p(14).gap(6).text_size(12)
-        .children(rows.length ? rows.map(row) : [div().text_color(t.muted).child(published === undefined ? "Lecture des ports…" : "Aucun port ouvert")]));
+        .children(rows.length ? rows.map(row) : [div().text_color(t.muted).child(published === undefined ? "Lecture des ports…" : "Aucun port ouvert dans les spaces de cet ordinateur (ports sous 32768).")]));
   }
 }

@@ -26,7 +26,7 @@ export function parseCommands(out) {
   return commands;
 }
 
-// `ps -axo pid=,ppid=` → Map pid → ppid.
+// `ps -axo pid=,ppid=,args=` → Map pid → ppid (the args column is ignored).
 export function parseParents(out) {
   const parents = new Map();
   for (const line of out.trim().split("\n")) {
@@ -34,6 +34,16 @@ export function parseParents(out) {
     if (pid) parents.set(pid, ppid);
   }
   return parents;
+}
+
+// `ps -axo pid=,ppid=,args=` → Map pid → command line: tells two `java` of one space apart.
+export function parseArgs(out) {
+  const args = new Map();
+  for (const line of out.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+\d+\s(.*)$/);
+    if (m) args.set(Number(m[1]), m[2].trim());
+  }
+  return args;
 }
 
 // `lsof -a -d cwd -Fn -p ...` → Map pid → cwd.

@@ -298,7 +298,7 @@ export const jiraSearch = (url, keys) => `${url.replace(/\/+$/, "")}/issues/?jql
 export function portRows(ports, spaces) {
   const names = new Map(spaces.map((s) => [s.id, s.name]));
   return (ports ?? []).filter((p) => names.has(p.space))
-    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, state: p.state }))
+    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, args: p.args, cwd: p.cwd, state: p.state }))
     .sort((a, b) => a.port - b.port || a.pid - b.pid);
 }
 
@@ -308,4 +308,11 @@ export const STUCK_MS = 10000;
 export function stopState(at, now) {
   if (at === undefined) return null;
   return now - at < STUCK_MS ? "stopping" : "stuck";
+}
+
+// A port row's process tooltip: its command line (cut at 200 characters, a JVM's classpath runs on) and its folder.
+export function processTip({ args, cwd }, home) {
+  const line = args && args.length > 200 ? `${args.slice(0, 199)}…` : args ?? "";
+  const folder = cwd && home && (cwd === home || cwd.startsWith(`${home}/`)) ? `~${cwd.slice(home.length)}` : cwd ?? "";
+  return [line, folder].filter(Boolean).join("\n");
 }
