@@ -33,6 +33,8 @@ root (row)
     └── status (28 px) ────── status-jc   (main : workspace-status)
 ```
 
+Dans `main`, les panes sans le focus sont estompés : `"veil": 0.4` sur le cadre des panes (absent de `main`). Un tab zoomé et le panneau latéral ne le sont pas.
+
 Les boutons de `tabs-jc` ouvrent `panel` sur un de ses onglets, et le panneau est mémorisé par space.
 
 Chaque mod a son README : [`spaces-jc`](../mods/spaces-jc/README.md), [`tabs-jc`](../mods/tabs-jc/README.md), [`pr`](../mods/pr/README.md), [`journal`](../mods/journal/README.md), [`ardoise`](../mods/ardoise/README.md), [`status-jc`](../mods/status-jc/README.md), et [`start-work`](../mods/start-work/README.md) (pas dans le layout : il s'ouvre en popup sur `⌘⇧J`).

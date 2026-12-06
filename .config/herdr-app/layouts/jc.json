@@ -115,6 +115,7 @@
                   },
                   "radius": 10,
                   "gap": 8,
+                  "veil": 0.4,
                   "lone": true
                 }
               }
