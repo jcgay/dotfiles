@@ -292,3 +292,12 @@ export const jiraKeys = (branch, subjects = []) => {
 
 // The Jira search that opens every key at once.
 export const jiraSearch = (url, keys) => `${url.replace(/\/+$/, "")}/issues/?jql=${encodeURIComponent(`key in (${keys.join(",")})`)}`;
+
+// The ports panel's rows from status-jc's shared("ports"): each port with its space's name, sorted by port then pid.
+// A space closed since status-jc's round drops its rows. id `pid:port`: two processes can hold one port (IPv4, IPv6).
+export function portRows(ports, spaces) {
+  const names = new Map(spaces.map((s) => [s.id, s.name]));
+  return (ports ?? []).filter((p) => names.has(p.space))
+    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, state: p.state }))
+    .sort((a, b) => a.port - b.port || a.pid - b.pid);
+}

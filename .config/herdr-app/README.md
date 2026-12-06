@@ -37,7 +37,7 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 - **Sidebar** (`⌘B` pour la replier) : les spaces (`spaces-jc`, avec l'icône JetBrains du dépôt quand il en a une ; le bouton dossier de son en-tête ouvre `projects`), puis les agents de tous les spaces. Glisser un space le réordonne.
 - **Barre d'onglets** (`tabs-jc`) : double-clic sur un tab pour le renommer, glisser pour le déplacer, `+` ouvre le menu « nouveau » (terminal, agent, space).
 - **Panes** : dans un tab coupé, ceux qui n'ont pas le focus sont estompés (`"veil": 0.4` dans `layouts/jc.json`) ; un tab zoomé ne l'est pas.
-- **Panneau latéral** : les boutons à droite des tabs l'ouvrent sur Files, Changes, Pull request, Surveillance des PR, CI des branches longues, Journal ou Ardoise ; recliquer le referme. Il est mémorisé **par space**.
+- **Panneau latéral** : les boutons à droite des tabs l'ouvrent sur Files, Changes, Pull request, Surveillance des PR, CI des branches longues, Ports des spaces, Journal ou Ardoise ; recliquer le referme. Il est mémorisé **par space**.
 - **Barre d'état** (`status-jc`) : la machine pour un space distant, la branche, le nombre d'agents et combien t'attendent, « N PR à toi » (en violet, comme « à toi » dans le panneau PR ; clic = ouvre la surveillance) quand la surveillance a abandonné une PR ou qu'un merge armé d'une PR surveillée a été refusé, l'**usage Claude** (`Claude 5 h N % jusqu'à HH:MM · semaine N %`, écrit par la status line de Claude Code dans `~/.cache/claude-usage.json`), puis les **ports** ouverts par les programmes du space (point vert = répond, clignotant = démarre ; clic = ouvre `http://localhost:<port>/`). Le raccourci de droite ouvre la palette. Les agents qui t'attendent et les PR à toi s'additionnent en pastille sur l'icône du Dock. Quand Herdr n'est pas devant, une notification macOS part quand un de mes agents t'attend ou a fini après plus de 2 min de travail (jamais pour la surveillance des PR) ; clic = Herdr sur cet agent.
 
 ---
@@ -48,13 +48,14 @@ Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer
 
 | Touche | Action |
 |---|---|
-| `⌘⇧P` | Palette de commandes (tout ce que Herdr sait faire), avec nos mods (groupe « Mod ») : Commencer un travail, Ouvrir un projet, et les panneaux PR, Surveillance, CI, Journal et Ardoise |
+| `⌘⇧P` | Palette de commandes (tout ce que Herdr sait faire), avec nos mods (groupe « Mod ») : Commencer un travail, Ouvrir un projet, et les panneaux PR, Surveillance, CI, Ports, Journal et Ardoise |
 | `⌘P` | Picker : aller à un tab, un space ou un agent (ceux qui t'attendent en premier ; `⌃D` ferme le tab sélectionné) |
 | `⌘⇧O` | **projects** : ouvrir un space sur un dépôt de `~/dev` (ou aller à celui déjà ouvert) |
 | `⌘⇧J` | **start-work** : démarrer un ticket Jira / une issue, ou reprendre une PR, dans un worktree avec Claude (§4) |
 | `⌘⇧R` | Ouvrir / fermer le **panneau Pull request** (§4) |
 | `⌘⇧U` | Ouvrir / fermer le **panneau Surveillance des PR** (§4) ; ouvert, il prend le clavier : ↑/↓, Entrée (agent ou PR), `p` (pause), `t` (worktree), `/` (filtre), Échap |
 | `⌘⇧I` | Ouvrir / fermer le **panneau CI des branches longues** (§4) |
+| `⌘⇧K` | Ouvrir / fermer le **panneau Ports des spaces** (§4) |
 | `⌘⇧A` | Ouvrir / fermer le **panneau Ardoise** (tâches du jour, §4) |
 | `⌘/` | Aide de Herdr |
 | `⌘,` | Réglages (thème, machines, alertes) |
@@ -140,6 +141,10 @@ Bouton « Pull request » dans la barre d'onglets (ou `⌘⇧R`) : la PR de la b
 ### Panneau CI des branches longues
 
 Bouton CI (icône lecture dans un cercle) après « Surveillance des PR », ou `⌘⇧I` : le dernier build Jenkins (GitHub Actions sur une machine sans `jenkins` dans `config.json`) de `main`, `master`, `develop`, `sprint-*` et `release/*` des dépôts des propriétaires listés dans `config.json` (voir plus bas) où j'ai mergé une PR ou poussé un commit ces 7 derniers jours, les dépôts rouges en tête. Sur un build rouge : la console, la relance et **Corriger**, qui ouvre un space Claude sur une branche `fix/ci-<branche>-<N>` partie de la branche cassée ; l'agent relance si l'échec vient de l'infra ou d'un test instable, sinon corrige et ouvre une PR brouillon, que la Surveillance suit ensuite. Rafraîchi toutes les minutes panneau ouvert seulement. Détails : `docs/2026-11-24-ci-watch-design.md`.
+
+### Panneau Ports des spaces
+
+Bouton Ports (icône prise) après CI, ou `⌘⇧K` : les ports ouverts par les programmes de **tous** les spaces locaux, que la barre d'état ne montre que pour le space affiché. Une ligne par port avec son space et son process (`:8080 ● MERLIN-2303 java`) : clic sur le port = ouvre `http://localhost:<port>/`, clic sur le space = y aller, **Arrêter** deux fois = `kill` (SIGTERM). Pour trouver qui occupe un port, ou voir le serveur d'un autre space sans y aller. Calculé par `status-jc` (mêmes règles que la barre). Détails : `docs/2026-12-06-ports-panel-design.md`.
 
 ### Panneau Journal
 

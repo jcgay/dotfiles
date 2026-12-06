@@ -1,0 +1,67 @@
+// The ports panel (view "ports"): every local space's listening ports, from status-jc's shared("ports").
+// Runs no lsof or curl: setShared re-renders it when status-jc publishes a change. Only open and kill.
+// Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
+import { div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { exec, run, spaces, shared } from "herdr";
+import { portRows } from "./model.js";
+
+const CONFIRM_MS = 4000; // « Arrêter » arms « Confirmer ? » this long, as the PR panel's squash
+const NOTE_MS = 300000; // a failed kill stays under its row this long
+
+export class Ports {
+  constructor() {
+    this.confirms = {}; // row id -> time of the first click
+    this.notes = {}; // row id -> { text, at }
+  }
+
+  kill(cx, r) {
+    delete this.confirms[r.id];
+    cx.spawn(async (cx) => {
+      // SIGTERM: the server can close cleanly; status-jc drops the row at its next round.
+      const res = await exec("kill", [String(r.pid)]).catch((e) => ({ code: 1, stderr: String(e) }));
+      if (res.code !== 0) this.notes[r.id] = { text: `kill ${r.pid} : ${(res.stderr || `code ${res.code}`).trim().split("\n")[0]}`, at: Date.now() };
+      cx.notify();
+    });
+  }
+
+  render(_cx, t) {
+    const now = Date.now();
+    const rows = portRows(shared("ports"), spaces());
+    const dot = (state) => state === "up" ? div().size(7).rounded(4).flex_none().bg(t.done)
+      : div().size(7).rounded(4).flex_none().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 });
+    const link = (id, text, tip, onClick) => div().id(id).flex_none().cursor_pointer().hover((s) => s.text_color(t.accent))
+      .tooltip(tip).accessibility_label(tip).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
+
+    const row = (r) => {
+      const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
+      const note = this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
+      const stop = h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
+        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
+        .tooltip(`Arrêter ${r.command || "le process"} (kill ${r.pid})`)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (armed) this.kill(cx, r);
+          else { this.confirms[r.id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }
+          cx.notify();
+        })
+        .child(armed ? "Confirmer ?" : "Arrêter");
+      return v_flex().gap(2)
+        .child(h_flex().gap(8).items_center()
+          .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur", () => exec("open", [`http://localhost:${r.port}/`])))
+          .child(dot(r.state))
+          .child(div().flex_1().min_w(0).truncate().child(link(`ports-space-${r.id}`, r.spaceName, "Aller au space", () => run("space.select", { id: r.spaceId }))))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(r.command))
+          .child(stop))
+        .when(Boolean(note), (e) => e.child(div().pl(15).text_size(11).text_color(t.muted).child(note)));
+    };
+
+    const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().font_semibold().child("Ports des spaces"));
+    return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+      .text_color(t.foreground).text_size(13)
+      .child(header)
+      .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().p(14).gap(6).text_size(12)
+        .children(rows.length ? rows.map(row) : [div().text_color(t.muted).child("Aucun port ouvert")]));
+  }
+}

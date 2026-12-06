@@ -2,6 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { spaces, panes, agents, focused, exec, theme, layout, run, shared, setShared, props, appHome, readTextFile, home, settings } from "herdr";
 import { Ci } from "./ci.js";
+import { Ports } from "./ports.js";
 import { WatchMenu, openRowMenu, requestWork, togglePause, armMerge, dropMerge, requestSquash, askRound } from "./menu.js";
 import { parseConfig } from "./ci-model.js";
 import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, jiraKeys, jiraSearch } from "./model.js";
@@ -64,13 +65,16 @@ function visible(view) {
   return Boolean(panel && !panel.hidden && body?.active === view);
 }
 
-// Two panels from one mod (layout prop `view`): "pr", the PR of the shown branch, and "watch", every PR status-jc follows.
+// Several panels from one mod (layout prop `view`): "pr", the PR of the shown branch, "watch", every PR status-jc follows,
+// "ci", the long-lived branches' builds, and "ports", every space's listening ports.
 export default class PullRequest extends View {
   init(_props, cx) {
     // Herdr gives a block's layout props through props(), not init's argument.
-    this.view = ["watch", "ci", "menu"].includes(props()?.view) ? props().view : "pr";
+    this.view = ["watch", "ci", "ports", "menu"].includes(props()?.view) ? props().view : "pr";
     // A watch row's right-click menu: a popup copy of this mod (menu.js).
     if (this.view === "menu") { this.menu = new WatchMenu(cx); return; }
+    // The ports panel only reads shared("ports"): status-jc re-renders it.
+    if (this.view === "ports") { this.ports = new Ports(); return; }
     // The CI panel is its own file; this copy only hands it the timer and the render.
     if (this.view === "ci") {
       this.ci = new Ci();
@@ -213,6 +217,7 @@ export default class PullRequest extends View {
 
   render(cx) {
     if (this.view === "menu") return this.menu.render(cx);
+    if (this.view === "ports") return this.ports.render(cx, theme());
     // Opening the panel, or another space or pane while it is open, asks again.
     const shown = visible(this.view);
     if (this.view === "ci") {

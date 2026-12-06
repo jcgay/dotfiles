@@ -18,6 +18,11 @@
       "words": "jenkins build actions"
     },
     {
+      "title": "Panneau ports",
+      "command": "tabs-jc.panel:ports",
+      "words": "port serveur localhost kill lsof"
+    },
+    {
       "title": "Panneau journal",
       "command": "tabs-jc.panel:journal",
       "words": "log watch merge"

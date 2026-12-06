@@ -170,6 +170,16 @@
                       }
                     },
                     {
+                      "id": "ports",
+                      "type": "block",
+                      "content": {
+                        "mod": "pr",
+                        "props": {
+                          "view": "ports"
+                        }
+                      }
+                    },
+                    {
                       "id": "journal",
                       "type": "block",
                       "content": {

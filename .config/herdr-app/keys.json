@@ -64,6 +64,7 @@
     "cmd-shift-r": "tabs-jc.panel:pr",
     "cmd-shift-u": "tabs-jc.panel:watch",
     "cmd-shift-i": "tabs-jc.panel:ci",
+    "cmd-shift-k": "tabs-jc.panel:ports",
     "cmd-shift-a": "tabs-jc.panel:ardoise"
   },
   "terminal": {
