@@ -65,7 +65,9 @@ playwright-cli -s=pr-demo-<N> upload <absolute path of the .webm>
 
 The comment form has no file input in the DOM: the button opens the file
 chooser, and `upload` fills it. A `run-code` that waits for the chooser
-itself hangs. Then read the textarea every 3 s, up to 2 min, until it holds
+itself hangs. `upload` answering "requires an open file chooser": the
+first click came before the page was ready; click the button once more,
+then `upload` again. Then read the textarea every 3 s, up to 2 min, until it holds
 `https://github.com/user-attachments/assets/<uuid>`:
 
 ```bash

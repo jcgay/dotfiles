@@ -56,8 +56,14 @@ p close
 - Each `playwright-cli` call takes one or two seconds. Typing, choosing and
   submitting a form between two sentences leaves a silence: do it before
   `video-start`, or under a sentence long enough to cover it.
-- The caption is a node of the page: a step that navigates (a `click` on a
-  link, a submit) erases it. Call `caption` again once the new page is there.
+- `caption` right after `mark`, before the step's actions: each call takes
+  a second or two, and a caption put after them shows late, over the
+  previous step's screen.
+- The caption is a node of the page: a step that loads a new document (a
+  `click` on a link, a submit) erases it. Call `caption` again once the new
+  page is there. A single-page app (hash routing) keeps it across
+  navigation: there, a caption put after the navigation shows the old text
+  over the new screen.
 - A `FAIL:` line on stderr: the step did not happen. Fix the selector and
   record again; never mix a voice over a broken capture.
 
