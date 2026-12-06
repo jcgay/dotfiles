@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, run, spaces, shared } from "herdr";
-import { portRows } from "./model.js";
+import { portRows, stopState, STUCK_MS } from "./model.js";
 
 const CONFIRM_MS = 4000; // « Arrêter » arms « Confirmer ? » this long, as the PR panel's squash
 const NOTE_MS = 300000; // a failed kill stays under its row this long
@@ -13,6 +13,7 @@ export class Ports {
   constructor() {
     this.confirms = {}; // row id -> time of the first click
     this.notes = {}; // row id -> { text, at }
+    this.stopping = {}; // row id -> when kill returned 0: « arrêt… », then « toujours là »
   }
 
   kill(cx, r) {
@@ -21,13 +22,18 @@ export class Ports {
       // SIGTERM: the server can close cleanly; status-jc drops the row at its next round.
       const res = await exec("kill", [String(r.pid)]).catch((e) => ({ code: 1, stderr: String(e) }));
       if (res.code !== 0) this.notes[r.id] = { text: `kill ${r.pid} : ${(res.stderr || `code ${res.code}`).trim().split("\n")[0]}`, at: Date.now() };
+      else { this.stopping[r.id] = Date.now(); delete this.notes[r.id]; cx.timer.after(STUCK_MS + 50, (cx) => cx.notify()); }
       cx.notify();
     });
   }
 
   render(_cx, t) {
     const now = Date.now();
-    const rows = portRows(shared("ports"), spaces());
+    const published = shared("ports");
+    const rows = portRows(published, spaces());
+    // A gone row takes its state along: a later process on the same pid:port starts clean.
+    const live = new Set(rows.map((r) => r.id));
+    for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
     const dot = (state) => state === "up" ? div().size(7).rounded(4).flex_none().bg(t.done)
       : div().size(7).rounded(4).flex_none().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 });
     const link = (id, text, tip, onClick) => div().id(id).flex_none().cursor_pointer().hover((s) => s.text_color(t.accent))
@@ -35,8 +41,11 @@ export class Ports {
 
     const row = (r) => {
       const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
-      const note = this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
-      const stop = h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
+      const stop = stopState(this.stopping[r.id], now);
+      const note = stop === "stuck" ? "Toujours là après 10 s : SIGTERM ignoré, ou relancé par un superviseur (nodemon, devtools, bootRun)."
+        : this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
+      const stopButton = stop === "stopping" ? div().flex_none().h(20).px(4).text_size(11).text_color(t.dim).child("arrêt…")
+        : h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
         .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(`Arrêter ${r.command || "le process"} (kill ${r.pid})`)
         .on_click((_e, cx) => {
@@ -49,10 +58,10 @@ export class Ports {
       return v_flex().gap(2)
         .child(h_flex().gap(8).items_center()
           .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur", () => exec("open", [`http://localhost:${r.port}/`])))
-          .child(dot(r.state))
+          .child(stop === "stopping" ? dot("starting") : dot(r.state))
           .child(div().flex_1().min_w(0).truncate().child(link(`ports-space-${r.id}`, r.spaceName, "Aller au space", () => run("space.select", { id: r.spaceId }))))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(r.command))
-          .child(stop))
+          .child(stopButton))
         .when(Boolean(note), (e) => e.child(div().pl(15).text_size(11).text_color(t.muted).child(note)));
     };
 
@@ -62,6 +71,6 @@ export class Ports {
       .text_color(t.foreground).text_size(13)
       .child(header)
       .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().p(14).gap(6).text_size(12)
-        .children(rows.length ? rows.map(row) : [div().text_color(t.muted).child("Aucun port ouvert")]));
+        .children(rows.length ? rows.map(row) : [div().text_color(t.muted).child(published === undefined ? "Lecture des ports…" : "Aucun port ouvert")]));
   }
 }

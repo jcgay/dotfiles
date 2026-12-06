@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, portRows } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, portRows, stopState, STUCK_MS } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -326,4 +326,10 @@ test("portRows names each port's space and drops closed spaces", () => {
   assert.deepEqual(portRows(ports, spaces).map((r) => [r.id, r.spaceName, r.command]),
     [["1:3000", "merlin", "node"], ["3:3000", "merlin", "python3"], ["2:8080", "harnais", "java"]]);
   assert.deepEqual(portRows(undefined, spaces), []);
+});
+
+test("stopState: stopping right after the kill, stuck once the row outlives STUCK_MS", () => {
+  assert.equal(stopState(undefined, 5000), null);
+  assert.equal(stopState(1000, 1000 + STUCK_MS - 1), "stopping");
+  assert.equal(stopState(1000, 1000 + STUCK_MS), "stuck");
 });

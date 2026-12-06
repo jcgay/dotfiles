@@ -301,3 +301,11 @@ export function portRows(ports, spaces) {
     .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, state: p.state }))
     .sort((a, b) => a.port - b.port || a.pid - b.pid);
 }
+
+// A port row after a successful kill: « arrêt… » until status-jc drops it, then, past STUCK_MS, the process ignored
+// SIGTERM or a supervisor (nodemon, devtools, bootRun) restarted it. at: when kill returned 0.
+export const STUCK_MS = 10000;
+export function stopState(at, now) {
+  if (at === undefined) return null;
+  return now - at < STUCK_MS ? "stopping" : "stuck";
+}
