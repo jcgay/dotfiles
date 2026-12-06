@@ -5,6 +5,7 @@
 !.gitignore
 !statusline-command.sh
 !statusline-command.test
+!keybindings.json
 !mods/
 !mods/subagent-band/
 !mods/subagent-band/.claude-plugin/
