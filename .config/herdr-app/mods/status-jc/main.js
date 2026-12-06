@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
+import { parseListeners, parseCommands, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -195,9 +195,10 @@ export default class WorkspaceStatus extends View {
     this.busy = true; this.again = false;
     cx.spawn(async (cx) => {
       try {
-        const listen = await exec("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], { timeout: 4000 });
+        const listen = await exec("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"], { timeout: 4000 });
         const byPid = parseListeners(listen.stdout);
         if (byPid.size === 0) { this.ports = []; this.mapped = null; return; }
+        const commands = parseCommands(listen.stdout);
         // The same listeners as last round: their parents and folders have not moved.
         const pids = new Set(byPid.keys());
         if (!stillMapped(pids, this.mapped, Date.now())) {
@@ -219,13 +220,12 @@ export default class WorkspaceStatus extends View {
         const found = [];
         for (const [pid, ports] of byPid) {
           const space = spaceOf(pid, ctx);
-          if (space) for (const port of ports) found.push({ pid, port, space });
+          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "" });
         }
         found.sort((a, b) => a.port - b.port);
-        // curl only what the bar shows; rebuilt from this round's listeners, so a gone one is dropped.
+        // curl every space's ports (the ports panel lists them all); rebuilt from this round's listeners, so a gone one is dropped.
         const previous = new Map(this.ports.map((p) => [`${p.pid}:${p.port}`, p]));
-        const shown = spaces().find((s) => s.active)?.id;
-        this.ports = await Promise.all(healthPlan(found, previous, shown, Date.now()).map(async ({ ask, ...f }) => {
+        this.ports = await Promise.all(healthPlan(found, previous, Date.now()).map(async ({ ask, ...f }) => {
           if (!ask) return f;
           const r = await exec("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", "-m", "2", `http://127.0.0.1:${f.port}/`], { timeout: 4000 }).catch(() => null);
           return { ...f, state: r ? health(r.stdout.trim(), r.code) : "starting", at: Date.now() };
@@ -233,6 +233,10 @@ export default class WorkspaceStatus extends View {
       } catch (e) {
         console.log("ports:", e?.message ?? e);
       } finally {
+        // The ports panel (pr, view "ports") reads them; setShared re-renders every mod, so only on a change.
+        const list = this.ports.map(({ pid, port, space, command, state }) => ({ pid, port, space, command, state }));
+        const text = JSON.stringify(list);
+        if (text !== this.published) { this.published = text; setShared("ports", list); }
         this.busy = false;
         if (this.again) this.refresh(cx);
         cx.notify();

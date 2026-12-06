@@ -15,6 +15,17 @@ export function parseListeners(out) {
   return byPid;
 }
 
+// `lsof -Fpcn` → Map pid → command name (`java`, `node`): who holds a port.
+export function parseCommands(out) {
+  const commands = new Map();
+  let pid = null;
+  for (const line of out.split("\n")) {
+    if (line[0] === "p") pid = Number(line.slice(1));
+    else if (line[0] === "c" && pid) commands.set(pid, line.slice(1));
+  }
+  return commands;
+}
+
 // `ps -axo pid=,ppid=` → Map pid → ppid.
 export function parseParents(out) {
   const parents = new Map();
@@ -67,13 +78,13 @@ export function stillMapped(pids, mapped, now) {
   return Boolean(mapped) && now - mapped.at < REMAP_MS && [...pids].every((p) => mapped.pids.has(p));
 }
 
-// Which listeners curl asks this round: those of the shown space whose state is unknown, not up
-// yet, or older than 30 s. The others keep their last state. previous: Map "pid:port" → { state, at }.
+// Which listeners curl asks this round, in every space (the ports panel lists them all): those
+// whose state is unknown, not up yet, or older than 30 s. The others keep their last state. previous: Map "pid:port" → { state, at }.
 export const RECHECK_MS = 30000;
-export function healthPlan(found, previous, space, now) {
+export function healthPlan(found, previous, now) {
   return found.map((f) => {
     const before = previous.get(`${f.pid}:${f.port}`);
-    const ask = f.space === space && (!before || before.state !== "up" || now - before.at >= RECHECK_MS);
+    const ask = !before || before.state !== "up" || now - before.at >= RECHECK_MS;
     return { ...f, ask, state: before?.state ?? "starting", at: before?.at ?? 0 };
   });
 }
