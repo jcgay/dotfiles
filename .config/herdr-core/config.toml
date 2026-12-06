@@ -1,3 +1,6 @@
 # herdr-core (hc), le serveur des terminaux de l'app Herdr — `hc --help`
 # Sinon il prend $SHELL de celui qui le démarre : zsh quand c'est Claude Code
 shell = ["fish", "--login"]
+# Après un reboot ou un crash du core, un terminal gardé montre le dernier écran
+# de son programme au-dessus du nouveau shell (`hc read` inclut ce texte).
+restore_screen = true

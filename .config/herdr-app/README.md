@@ -13,7 +13,7 @@ Mémo perso pour se servir de l'app Herdr au quotidien, calé sur **cette** conf
 | **Pane** | Un terminal à l'écran, ou un mod posé à côté. |
 | **Agent** | Un terminal dont le programme publie un état (Claude) : `working`, `blocked` (il t'attend), `done` (fini pendant que tu regardais ailleurs), `idle`. |
 
-Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer ou mettre à jour l'app ne tue rien. Les tabs, splits et terminaux se retrouvent au redémarrage.
+Les terminaux tournent dans **herdr-core** (`hc`), pas dans la fenêtre : fermer ou mettre à jour l'app ne tue rien. Les tabs, splits et terminaux se retrouvent au redémarrage. Après un reboot ou un crash du core, un terminal gardé qui a perdu son programme montre son dernier écran sauvegardé au-dessus du nouveau shell (vide si rien n'a pu être sauvegardé, comme lors d'une coupure de courant) (`restore_screen = true` dans `~/.config/herdr-core/config.toml`).
 
 ---
 
