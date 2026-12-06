@@ -1,13 +1,13 @@
 // The side effects of start-work, in order: take the Jira ticket, make the worktree with worktrunk,
 // open a space with Claude, type the prompt without sending it.
 import { exec, run, spaces, panes } from "herdr";
-import { parseJiraIssues, pickStartTransition, promptFor, spaceIn, clipboardIsText } from "./lib.js";
+import { parseJiraIssues, pickStartTransition, promptFor, spaceIn, clipboardIsText, switchedPath, errorLine } from "./lib.js";
 
 // Herdr starts programs without a locale, and pbcopy then reads its input as MacRoman (é → √©).
 const UTF8 = "export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8;";
 
-// The first line of an error, without the colors jira-cli adds.
-export const firstLine = (r) => (r.stderr || r.stdout || "").replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n")[0];
+// The line of an error that says it (errorLine), without the colors jira-cli adds.
+export const firstLine = (r) => errorLine((r.stderr || r.stdout || "").replace(/\x1b\[[0-9;]*m/g, ""));
 
 export async function cmd(program, args, cwd, timeout = 30000) {
   const r = await exec(program, args, { cwd, timeout });
@@ -69,14 +69,16 @@ export async function start(state, cx, phase = () => {}) {
 
   // The worktree: one already checked out is used as is, work in progress and all.
   let trees = await checkouts(repo.main);
-  if (!trees.has(branch)) {
+  let folder = trees.get(branch);
+  if (!folder) {
     const args = state.resume ? ["switch", branch, "--no-cd"] : ["switch", "--create", branch, "--base", `origin/${base}`, "--no-cd"];
     phase("worktrunk…");
-    try { await cmd("wt", args, repo.main, 600000); }
+    try { folder = switchedPath(await cmd("wt", [...args, "--format=json"], repo.main, 600000)); }
     catch (e) { throw new Error(`${done}worktrunk : ${e.message}`); }
-    trees = await checkouts(repo.main);
+    // wt prints its path template (~/dev/…), git and spaceIn the physical one (/Volumes/sourcecode/…).
+    if (folder) folder = (await cmd("realpath", [folder], repo.main)).trim();
+    if (folder) trees = new Map([...trees, [branch, folder]]); // spaceIn below matches spaces against every checkout
   }
-  const folder = trees.get(branch);
   if (!folder) throw new Error(`${done}worktrunk n'a pas sorti ${branch}.`);
 
   // A space already on it: show it, nothing else.

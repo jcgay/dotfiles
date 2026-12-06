@@ -106,8 +106,8 @@ flowchart TD
   TN -->|non| WT
   TR --> WT
   T -->|non| WT{"branche déjà sortie dans un worktree ?"}
-  WT -->|non| WS["wt switch (--create --base origin/BASE pour Créer) --no-cd"]
-  WS -->|échec| E4["« worktrunk : … »"]
+  WT -->|non| WS["wt switch (--create --base origin/BASE pour Créer) --no-cd --format=json : le dossier est son path"]
+  WS -->|échec| E4["« worktrunk : … » (sa ligne ✗)"]
   WS -->|ok| SP
   WT -->|oui| SP{"un space montre déjà ce worktree ?"}
   SP -->|oui| SEL["le sélectionner, avec son tab ; fin, pas de prompt"]

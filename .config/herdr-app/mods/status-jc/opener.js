@@ -1,7 +1,7 @@
 // Opening a watched PR to work on it: the PR panel writes { state: "asked" } in shared("pr-open"), this opens a space
 // with Claude in its worktree. A draft gets its branch worktree; a ready PR its -watch one, paused until its space closes.
 import { exec, spaces, panes, machines, run, home, shared, setShared } from "herdr";
-import { watchPath, holdPause, toRelease, shows } from "./open.js";
+import { watchPath, holdPause, toRelease, shows, switchedPath } from "./open.js";
 import { checkoutsOf } from "./watch.js";
 import { findClone, sh, startHooks } from "./watcher.js";
 
@@ -28,8 +28,7 @@ async function folderFor(repo, number) {
     if (!folder) {
       // A draft pushed from elsewhere has no ref here yet.
       await sh("git", ["-C", clone, "fetch", "origin", branch]);
-      await sh("wt", ["switch", branch, "--no-cd"], clone, 600000);
-      folder = await list();
+      folder = switchedPath(await sh("wt", ["switch", branch, "--no-cd", "--format=json"], clone, 600000));
     }
     if (!folder) throw new Error(`worktrunk n'a pas sorti ${branch}`);
     return { folder, draft: true };

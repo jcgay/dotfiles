@@ -1,7 +1,7 @@
 // One round of the PR watch: gh, git and Herdr side effects around the pure decisions of watch.js.
 import { exec, spaces, agents, panes, machines, run, notify, home, shared, setShared } from "herdr";
 import { randomUUID } from "crypto";
-import { watchPath } from "./open.js";
+import { watchPath, errorLine } from "./open.js";
 import { roundLines, searchLine } from "./journal.js";
 import { appendJournal } from "./journal-file.js";
 import { readHint, searchSince, ownerArgs, signalsOf, withRiskTree, decide, emptyEntry, promptFor, repoOfRemote, undoLaunch, holdingTabs, karadocHeld, karadocHolder, appTaken, closing, stoppedQa, freshTabs, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, LABELS } from "./watch.js";
@@ -12,12 +12,11 @@ const LEASE = "pr-watch-lease";
 const LEASE_MS = 240000; // a round older than this died without clearing its lease
 const VIEW_FIELDS = "number,title,url,isDraft,headRefName,headRefOid,statusCheckRollup,comments,reviews,mergeable,baseRefName,reviewDecision,commits";
 
-const firstLine = (text) => (text ?? "").trim().split("\n")[0] || null;
 
 // A program's stdout; a nonzero exit throws its first stderr line.
 export async function sh(cmd, args, cwd, timeout = 120000) {
   const r = await exec(cmd, args, { cwd, timeout });
-  if (r.code !== 0) throw new Error(firstLine(r.stderr) ?? `${cmd} ${args[0]} : code ${r.code}`);
+  if (r.code !== 0) throw new Error(errorLine(r.stderr) ?? `${cmd} ${args[0]} : code ${r.code}`);
   return r.stdout;
 }
 

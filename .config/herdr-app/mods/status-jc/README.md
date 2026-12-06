@@ -199,7 +199,7 @@ Le bouton ⌨ « Travailler dessus » d'une ligne de la Surveillance (panneau PR
 
 | PR | Worktree | Pause |
 |---|---|---|
-| brouillon | celui de la branche ; sinon `wt switch <branche> --no-cd` le crée | aucune (la surveillance ne fait rien sur un brouillon) |
+| brouillon | celui de la branche ; sinon `wt switch <branche> --no-cd --format=json` le crée, son dossier lu dans le JSON | aucune (la surveillance ne fait rien sur un brouillon) |
 | prête | `…/agents-worktree/<repo>/<branche>-watch` tel quel, jamais remis sur origin ; absent : recréé détaché sur `origin/<branche>`, avec les hooks `pre-start` de wt | ajoutée à `pr-watch.paused`, entrée `held` avec le dossier |
 
 Un espace local déjà sur ce dossier est sélectionné, sinon un espace s'ouvre avec `claude`. Dès qu'aucun espace local (son dossier ou le cwd d'une de ses panes, sous-dossiers compris, `~/dev` comme `/Volumes/sourcecode`) ne montre plus le dossier d'une entrée `held`, la pause est levée et l'entrée effacée ; rien n'est levé tant que le layout local n'est pas lu (démarrage, reconnexion). Une PR déjà en pause à la main n'est pas `held` : elle reste en pause. Un nouveau clic sur une PR `held` garde la pause à l'ouverture, même si la réouverture échoue. Un tour de surveillance relit la pause juste avant de décider puis avant de lancer : un clic pendant le tour suffit. Une erreur (pas de clone local, gh, git, wt) devient `{ state: "error", error }`, affichée 5 min sur la ligne ; rien n'est ouvert ni mis en pause.

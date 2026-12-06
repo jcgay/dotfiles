@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/start-work/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf } from "./lib.js";
+import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf, switchedPath, errorLine } from "./lib.js";
 
 test("a PR resumes on its own branch, whatever was typed", () => {
   const pr = { kind: "pr", number: 5471, title: "t", branch: "feat/x" };
@@ -211,4 +211,18 @@ test("queryOf finds a ticket, a PR or an issue inside an Ardoise task title", ()
   assert.equal(queryOf("voir #5471 demain"), "#5471");
   assert.equal(queryOf("revue de soup"), "revue de soup");
   assert.equal(queryOf("Tickets de Charles : https://vidalgroup.slack.com/archives/D3BMMUUF5/p1796134131415049"), "Tickets de Charles : https://vidalgroup.slack.com/archives/D3BMMUUF5/p1796134131415049");
+});
+
+test("switchedPath reads wt switch's JSON", () => {
+  assert.equal(switchedPath('{"action":"created","branch":"b","path":"/w/b"}\n'), "/w/b");
+  assert.equal(switchedPath(""), null);
+  assert.equal(switchedPath("not json"), null);
+  assert.equal(switchedPath('{"action":"existing"}'), null);
+});
+
+test("errorLine prefers wt's ✗ line", () => {
+  assert.equal(errorLine("◎ Running pre-start user:copy @ /w\n✗ pre-start project:boom failed\n↳ hint"), "✗ pre-start project:boom failed");
+  assert.equal(errorLine("fatal: bad ref\nmore"), "fatal: bad ref");
+  assert.equal(errorLine(""), null);
+  assert.equal(errorLine(undefined), null);
 });

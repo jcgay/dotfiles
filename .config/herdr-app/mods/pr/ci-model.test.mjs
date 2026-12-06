@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/ci-model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sinceDate, reposOf, isLong, longJobs, rowOf, fixBranch, fixOf, groups, fixPrompt, jenkinsDown, worktrees, remoteRepo, jkReached, listComplete, rowState } from "./ci-model.js";
+import { sinceDate, reposOf, isLong, longJobs, rowOf, fixBranch, fixOf, groups, fixPrompt, jenkinsDown, worktrees, remoteRepo, jkReached, listComplete, rowState, switchedPath, errorLine } from "./ci-model.js";
 
 test("sinceDate is 7 days back", () => assert.equal(sinceDate(Date.parse("2026-11-24T09:00:00Z")), "2026-11-17"));
 
@@ -174,4 +174,18 @@ test("jobsOf: Jenkins jobs, or without Jenkins the repo's long branches from gh 
 test("jkReached: gh's 404 counts as an answer too", () => {
   assert.ok(jkReached({ code: 1, stderr: "gh: Not Found (HTTP 404)" }));
   assert.ok(!jkReached({ code: 1, stderr: "gh: Bad credentials (HTTP 401)" }));
+});
+
+test("switchedPath reads wt switch's JSON", () => {
+  assert.equal(switchedPath('{"action":"created","branch":"b","path":"/w/b"}\n'), "/w/b");
+  assert.equal(switchedPath(""), null);
+  assert.equal(switchedPath("not json"), null);
+  assert.equal(switchedPath('{"action":"existing"}'), null);
+});
+
+test("errorLine prefers wt's ✗ line", () => {
+  assert.equal(errorLine("◎ Running pre-start user:copy @ /w\n✗ pre-start project:boom failed\n↳ hint"), "✗ pre-start project:boom failed");
+  assert.equal(errorLine("fatal: bad ref\nmore"), "fatal: bad ref");
+  assert.equal(errorLine(""), null);
+  assert.equal(errorLine(undefined), null);
 });

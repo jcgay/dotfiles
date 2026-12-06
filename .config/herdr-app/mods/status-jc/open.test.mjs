@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/open.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { watchPath, holdPause, toRelease, shows } from "./open.js";
+import { watchPath, holdPause, toRelease, shows, switchedPath, errorLine } from "./open.js";
 
 test("watchPath names the watch worktree after the repo and branch", () => {
   assert.equal(watchPath("/Users/x", "softwarevidal/arthur", "feat/a"), "/Users/x/dev/agents-worktree/arthur/feat/a-watch");
@@ -35,4 +35,18 @@ test("shows matches a folder or anything under it", () => {
   assert.equal(shows(["/a/b"], "/a/b"), true);
   assert.equal(shows(["/a/b"], "/a/b/c"), true);
   assert.equal(shows(["/a/b"], "/a/bc"), false);
+});
+
+test("switchedPath reads wt switch's JSON", () => {
+  assert.equal(switchedPath('{"action":"created","branch":"b","path":"/w/b"}\n'), "/w/b");
+  assert.equal(switchedPath(""), null);
+  assert.equal(switchedPath("not json"), null);
+  assert.equal(switchedPath('{"action":"existing"}'), null);
+});
+
+test("errorLine prefers wt's ✗ line", () => {
+  assert.equal(errorLine("◎ Running pre-start user:copy @ /w\n✗ pre-start project:boom failed\n↳ hint"), "✗ pre-start project:boom failed");
+  assert.equal(errorLine("fatal: bad ref\nmore"), "fatal: bad ref");
+  assert.equal(errorLine(""), null);
+  assert.equal(errorLine(undefined), null);
 });

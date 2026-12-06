@@ -17,3 +17,19 @@ export function toRelease(open, folders) {
   return Object.entries(open ?? {})
     .filter(([, e]) => e.state === "held" && !folders.some((f) => shows(e.folders ?? [], f))).map(([k]) => k);
 }
+
+// The folder `wt switch --format=json` printed, or null when its stdout holds no path.
+export function switchedPath(stdout) {
+  try {
+    const path = JSON.parse(stdout).path;
+    return typeof path === "string" ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+// A failed command's message: wt writes its progress to stderr too, so its ✗ line, else the first line.
+export function errorLine(text) {
+  const lines = (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => l.startsWith("✗")) ?? lines[0] ?? null;
+}

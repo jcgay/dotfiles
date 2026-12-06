@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, run, spaces, panes, home, appHome, readTextFile } from "herdr";
 import { minutes } from "./model.js";
-import { CONFIG_ERROR, parseConfig, repoLabel, RUN_FIELDS, actionsRows, jobsOf, sinceDate, reposOf, rowOf, fixOf, groups, jenkinsDown, fixBranch, fixPrompt, worktrees, remoteRepo, jkReached, listComplete } from "./ci-model.js";
+import { CONFIG_ERROR, parseConfig, repoLabel, RUN_FIELDS, actionsRows, jobsOf, sinceDate, reposOf, rowOf, fixOf, groups, jenkinsDown, fixBranch, fixPrompt, worktrees, remoteRepo, jkReached, listComplete, switchedPath, errorLine } from "./ci-model.js";
 
 const LIST_MS = 15 * 60000; // repos and their jobs change little: asked again after this, or on « rafraîchir »
 const RESULT = { SUCCESS: "ok", FAILURE: "échec", UNSTABLE: "instable", ABORTED: "abandonné" };
@@ -17,7 +17,7 @@ const rowKey = (r) => `${r.repo}/${r.branch}`;
 const NOTE_MS = 300000; // an error stays under its row this long
 const sh = async (cmd, args, timeout) => {
   const r = await call(cmd, args, { timeout: timeout ?? 30000 });
-  if (r.code !== 0) throw new Error(firstLine(r.stderr) || `${cmd} ${args[0]} : code ${r.code}`);
+  if (r.code !== 0) throw new Error(errorLine(r.stderr) || `${cmd} ${args[0]} : code ${r.code}`);
   return r.stdout;
 };
 // Every folder a local space shows: its own and its panes' cwds.
@@ -160,8 +160,7 @@ export class Ci {
           await sh("git", ["-C", clone, "fetch", "origin", row.branch], 120000);
           // A fix branch left without its worktree is switched to, as it is: --create refuses an existing branch.
           const exists = (await call("git", ["-C", clone, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`])).code === 0;
-          await sh("wt", ["-C", clone, "switch", ...(exists ? [branch] : ["--create", branch, "--base", `origin/${row.branch}`]), "--no-cd"], 600000);
-          folder = await folderOf();
+          folder = switchedPath(await sh("wt", ["-C", clone, "switch", ...(exists ? [branch] : ["--create", branch, "--base", `origin/${row.branch}`]), "--no-cd", "--format=json"], 600000));
         }
         if (!folder) throw new Error(`worktrunk n'a pas sorti ${branch}`);
         const space = await this.spaceShowing(folder);
