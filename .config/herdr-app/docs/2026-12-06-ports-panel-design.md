@@ -12,7 +12,7 @@ Idée venue de softwarevidal/harnais#61 (mod `services`), pas reprise telle quel
 ne suit que les descendants d'un terminal et rate les JVM lancées par le démon Gradle, que
 `spaceOf` de `status-jc` rattrape par le dossier de travail.
 
-Hors sujet : tuer un processus, les ports Docker publiés, les spaces distants.
+Hors sujet : les ports Docker publiés, les spaces distants.
 
 ## Approches
 
@@ -39,6 +39,8 @@ Hors sujet : tuer un processus, les ports Docker publiés, les spaces distants.
 - une ligne par port, triée par port : `:8080  ●  MERLIN-2303  java` ;
 - point plein vert = répond, cercle clignotant = démarre (comme la barre) ;
 - clic sur le port : `open http://localhost:<port>/` ; clic sur le space : `space.select` ;
+- un bouton « Arrêter » par ligne : `kill <pid>` (SIGTERM), deux clics comme le squash du
+  panneau PR (le premier arme « Confirmer ? » 4 s) ; un échec s'affiche sous la ligne ;
 - liste vide : « Aucun port ouvert ».
 
 **Câblage** : bloc `ports` dans `layouts/jc.json` à côté de `ci`, bouton et icône dans
