@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { usageWindows, resetLabel } from "./usage.js";
+import { usageWindows, resetLabel, fullAt } from "./usage.js";
 
 const now = Date.UTC(2026, 10, 24, 10, 0);
 const s = (ms) => Math.floor(ms / 1000);
@@ -8,7 +8,7 @@ const s = (ms) => Math.floor(ms / 1000);
 test("both windows, rounded", () => {
   const limits = { five_hour: { used_percentage: 41.6, resets_at: s(now) + 3600 }, seven_day: { used_percentage: 18, resets_at: s(now) + 86400 } };
   assert.deepEqual(usageWindows(limits, now), [
-    { name: "5h", pct: 42, reset: s(now) + 3600 },
+    { name: "5h", pct: 42, reset: s(now) + 3600, full: null },
     { name: "7j", pct: 18, reset: s(now) + 86400 },
   ]);
 });
@@ -29,4 +29,27 @@ test("reset label: time today, date another day", () => {
   const later = new Date(today); later.setDate(later.getDate() + 3);
   const p = (n) => String(n).padStart(2, "0");
   assert.equal(resetLabel(s(later.getTime()), now), `${p(later.getDate())}/${p(later.getMonth() + 1)} 14:05`);
+});
+
+test("full at: projected from the window start", () => {
+  // Reset in 2 h: 3 h elapsed, 75 % used -> 100 % after 4 h, an hour from now.
+  assert.equal(fullAt(75, s(now) + 7200, now), s(now) + 3600);
+});
+
+test("full at: nothing when the pace is not known or holds", () => {
+  const reset = s(now) + 5 * 3600 - 1799; // 29 min 59 s elapsed
+  assert.equal(fullAt(50, reset, now), null);
+  assert.equal(fullAt(0, s(now) + 7200, now), null);
+  assert.equal(fullAt(100, s(now) + 7200, now), null);
+  assert.equal(fullAt(60, s(now) + 7200, now), null); // exactly 100 % at reset
+  assert.equal(fullAt(30, s(now) + 7200, now), null);
+  assert.equal(fullAt(75, null, now), null);
+});
+
+test("5 h window carries its full time from the raw percentage", () => {
+  const limits = { five_hour: { used_percentage: 74.6, resets_at: s(now) + 7200 }, seven_day: { used_percentage: 18 } };
+  const [five, week] = usageWindows(limits, now);
+  assert.equal(five.pct, 75);
+  assert.equal(five.full, s(now) + 3677); // 75 % rounded would give + 3600
+  assert.equal(week.full, undefined);
 });

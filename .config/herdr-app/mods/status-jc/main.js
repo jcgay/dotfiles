@@ -346,7 +346,7 @@ export default class WorkspaceStatus extends View {
         .on_click(() => { run("layout.select", { stack: "panel-body", child: "watch" }); run("layout.show", { id: "panel" }); setShared("watch-focus", Date.now()); })
         .child(div().size(6).rounded(3).bg(violetOf(t.ansi5))).child(`${mine} PR à toi`)))
       .when(usage.length > 0, el => el.child(h_flex().id("claude-usage").gap(6).items_center()
-        .tooltip(usage.map((w) => `Claude ${w.name === "5h" ? "5 heures" : "7 jours"} : ${w.pct} %${w.reset ? ` jusqu'à ${resetLabel(w.reset, now)}` : ""}`).join("\n"))
+        .tooltip(usage.map((w) => `Claude ${w.name === "5h" ? "5 heures" : "7 jours"} : ${w.pct} %${w.reset ? ` jusqu'à ${resetLabel(w.reset, now)}` : ""}${w.full ? `, plein vers ${resetLabel(w.full, now)} au rythme actuel` : ""}`).join("\n"))
         // "Claude  5 h 6 % jusqu'à 10:40 · semaine 11 %": a label per window and a separator, not figures run together.
         .child(div().text_color(t.dim).child("Claude"))
         .children(usage.flatMap((w, i) => [
@@ -354,7 +354,8 @@ export default class WorkspaceStatus extends View {
           h_flex().gap(4).items_center()
             .child(div().text_color(t.dim).child(w.name === "5h" ? "5 h" : "semaine"))
             .child(div().text_color(w.pct >= 90 ? t.blocked : w.pct >= 70 ? t.working : t.muted).child(`${w.pct} %`))
-            .when(w.name === "5h" && Boolean(w.reset), el => el.child(div().text_color(t.dim).child(`jusqu'à ${resetLabel(w.reset, now)}`))),
+            .when(w.name === "5h" && Boolean(w.reset), el => el.child(div().text_color(t.dim).child(`jusqu'à ${resetLabel(w.reset, now)}`)))
+            .when(Boolean(w.full), el => el.child(div().text_color(t.blocked).child(`plein ~${resetLabel(w.full, now)}`))),
         ]))))
       .child(div().flex_1())
       .when(shown.length > 0, el => el.child(h_flex().gap(12).items_center().children(shown.map(port))))
