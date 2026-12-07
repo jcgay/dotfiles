@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -330,9 +330,10 @@ test("processRows: one row per process with its ports, strays first, then spaces
   assert.deepEqual(processRows(undefined, spaces), []);
 });
 
-test("mainPort: the first port that answers, else the first", () => {
+test("mainPort: the first port that answers, else one starting, never a silent one", () => {
   assert.equal(mainPort({ ports: [{ port: 4000, state: "starting" }, { port: 8088, state: "up" }] }), 8088);
-  assert.equal(mainPort({ ports: [{ port: 4000, state: "silent" }] }), 4000);
+  assert.equal(mainPort({ ports: [{ port: 4000, state: "silent" }, { port: 5005, state: "starting" }] }), 5005);
+  assert.equal(mainPort({ ports: [{ port: 4000, state: "silent" }] }), null);
 });
 
 test("stopState: stopping right after the kill, stuck once the row outlives STUCK_MS", () => {
@@ -361,4 +362,17 @@ test("processRows keeps where each process's console goes, for the Logs action",
   const rows = processRows([{ pid: 1, port: 8088, space: "s1", command: "java", state: "up", log: { file: "/g/daemon-9.out.log" } },
     { pid: 2, port: 3000, space: "s1", command: "node", state: "up", log: null }], [{ id: "s1", name: "arthur" }]);
   assert.deepEqual(rows.map((r) => r.log), [null, { file: "/g/daemon-9.out.log" }]);
+});
+
+test("pidCheck: gone, reused or the same process", () => {
+  assert.equal(pidCheck("", "java -jar app.jar"), "gone");
+  assert.equal(pidCheck("  java -jar app.jar\n", "java -jar app.jar"), "same");
+  assert.equal(pidCheck("node vite\n", "java -jar app.jar"), "other");
+  assert.equal(pidCheck("node vite\n", undefined), "same");
+});
+
+test("killNote: EPERM and ESRCH say what to do, anything else kill's own words", () => {
+  assert.match(killNote("kill: 123: Operation not permitted\n", 1, 123), /sudo kill 123/);
+  assert.equal(killNote("kill: 123: No such process", 1, 123), "Déjà arrêté.");
+  assert.equal(killNote("", 2, 123), "kill 123 : code 2");
 });

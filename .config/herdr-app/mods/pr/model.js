@@ -310,8 +310,25 @@ export function processRows(ports, spaces) {
   return [...rows.values()].sort((a, b) => group(a) - group(b) || a.ports[0].port - b.ports[0].port || a.pid - b.pid);
 }
 
-// The port Enter and a click on the process open: the first that answers, else the first.
-export const mainPort = (row) => (row.ports.find((p) => p.state === "up") ?? row.ports[0]).port;
+// The port Enter opens: the first that answers, else the first still starting; none when all are silent
+// (a debugger, an MCP server: nothing for a browser, as a silent port is no link).
+export const mainPort = (row) => (row.ports.find((p) => p.state === "up") ?? row.ports.find((p) => p.state === "starting"))?.port ?? null;
+
+// Before a kill: is the pid still the process the list showed? `ps -o args= -p <pid>` against the row's command
+// line, both from ps. "gone" (nothing printed), "other" (the pid was reused), else "same"; "same" without args to compare.
+export function pidCheck(psOut, args) {
+  const now = psOut.trim();
+  if (!now) return "gone";
+  return !args || now === args ? "same" : "other";
+}
+
+// A refused kill, said for what to do next: another user's process (EPERM), already gone (ESRCH), else kill's own words.
+export function killNote(stderr, code, pid) {
+  const said = (stderr || `code ${code}`).trim().split("\n")[0];
+  if (/not permitted/i.test(said)) return `Refusé : le process d'un autre utilisateur. Dans un terminal : sudo kill ${pid}`;
+  if (/no such process/i.test(said)) return "Déjà arrêté.";
+  return `kill ${pid} : ${said}`;
+}
 
 // A process row after a successful kill: « arrêt… » until status-jc drops it, then, past STUCK_MS, the process ignored
 // SIGTERM or a supervisor (nodemon, devtools, bootRun) restarted it. at: when kill returned 0.
