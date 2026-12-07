@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, portRows, stopState, STUCK_MS, processTip, portMatches } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -315,17 +315,24 @@ test("jira search of several keys", () => {
   assert.equal(jiraSearch("https://jira.example/", ["PRS-2", "PRS-3"]), "https://jira.example/issues/?jql=key%20in%20(PRS-2%2CPRS-3)");
 });
 
-test("portRows names each port's space and drops closed spaces", () => {
-  const spaces = [{ id: "s1", name: "merlin" }, { id: "s2", name: "harnais" }];
+test("processRows: one row per process with its ports, strays first, then spaces in sidebar order", () => {
+  const spaces = [{ id: "s2", name: "harnais" }, { id: "s1", name: "merlin" }];
   const ports = [
-    { pid: 2, port: 8080, space: "s2", command: "java", state: "up" },
-    { pid: 1, port: 3000, space: "s1", command: "node", state: "starting" },
-    { pid: 3, port: 3000, space: "s1", command: "python3", state: "up" },
-    { pid: 4, port: 9000, space: "gone", command: "x", state: "up" },
+    { pid: 2, port: 8088, space: "s1", command: "java", state: "up" },
+    { pid: 2, port: 4000, space: "s1", command: "java", state: "starting" },
+    { pid: 3, port: 3000, space: "s1", command: "node", state: "up" },
+    { pid: 5, port: 5173, space: "s2", command: "node", state: "up" },
+    { pid: 7, port: 9000, space: null, command: "java", cwd: "/repo/.git/wt/trash/x", state: "silent" },
+    { pid: 4, port: 9001, space: "gone", command: "x", state: "up" },
   ];
-  assert.deepEqual(portRows(ports, spaces).map((r) => [r.id, r.spaceName, r.command]),
-    [["1:3000", "merlin", "node"], ["3:3000", "merlin", "python3"], ["2:8080", "harnais", "java"]]);
-  assert.deepEqual(portRows(undefined, spaces), []);
+  assert.deepEqual(processRows(ports, spaces).map((r) => [r.id, r.spaceName, r.ports.map((p) => p.port)]),
+    [["7", null, [9000]], ["5", "harnais", [5173]], ["3", "merlin", [3000]], ["2", "merlin", [4000, 8088]]]);
+  assert.deepEqual(processRows(undefined, spaces), []);
+});
+
+test("mainPort: the first port that answers, else the first", () => {
+  assert.equal(mainPort({ ports: [{ port: 4000, state: "starting" }, { port: 8088, state: "up" }] }), 8088);
+  assert.equal(mainPort({ ports: [{ port: 4000, state: "silent" }] }), 4000);
 });
 
 test("stopState: stopping right after the kill, stuck once the row outlives STUCK_MS", () => {
@@ -340,17 +347,18 @@ test("processTip: the command line, cut, then the folder from ~", () => {
   assert.equal(processTip({ args: "", cwd: "" }, "/Users/me"), "");
 });
 
-test("portMatches: every typed word in the port, space or process", () => {
-  const row = { port: 8080, spaceName: "MERLIN-2303", command: "java" };
+test("portMatches: every typed word in the ports, space, process or folder", () => {
+  const row = { ports: [{ port: 8080 }, { port: 4000 }], spaceName: "MERLIN-2303", command: "java", cwd: "/dev/merlin" };
   assert.equal(portMatches(row, ""), true);
-  assert.equal(portMatches(row, "8080"), true);
+  assert.equal(portMatches(row, "4000"), true);
   assert.equal(portMatches(row, ":80"), true);
   assert.equal(portMatches(row, "merlin java"), true);
   assert.equal(portMatches(row, "merlin node"), false);
+  assert.equal(portMatches({ ports: [{ port: 9000 }], spaceName: null, command: "java", cwd: "/x" }, "hors"), true);
 });
 
-test("portRows keeps where each port's console goes, for the Logs action", () => {
-  const rows = portRows([{ pid: 1, port: 8088, space: "s1", command: "java", state: "up", log: { file: "/g/daemon-9.out.log" } },
+test("processRows keeps where each process's console goes, for the Logs action", () => {
+  const rows = processRows([{ pid: 1, port: 8088, space: "s1", command: "java", state: "up", log: { file: "/g/daemon-9.out.log" } },
     { pid: 2, port: 3000, space: "s1", command: "node", state: "up", log: null }], [{ id: "s1", name: "arthur" }]);
   assert.deepEqual(rows.map((r) => r.log), [null, { file: "/g/daemon-9.out.log" }]);
 });

@@ -5,14 +5,18 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, run, spaces, shared, home, focused } from "herdr";
-import { portRows, stopState, STUCK_MS, processTip, portMatches, moveSel } from "./model.js";
+import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel } from "./model.js";
+
+// A space's mark as the sidebar draws it (spaces-jc's MARK, copied: a mod cannot import another's files).
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+const tilde = (path, home) => (path && home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path ?? "");
 
 const CONFIRM_MS = 4000; // the ✕ arms « Confirmer ? » this long, as the PR panel's squash
 const NOTE_MS = 300000; // a failed kill stays under its row this long
 
 export class Ports {
   constructor(cx) {
-    this.confirms = {}; // row id -> time of the first click
+    this.confirms = {}; // row id (pid), or `space:<id>` for a group's Arrêter tout -> time of the first click
     this.notes = {}; // row id -> { text, at }
     this.stopping = {}; // row id -> when kill returned 0: « arrêt… », then « toujours là »
     this.handle = cx.focus_handle(); this.sel = null; this.focusAsked = null;
@@ -23,23 +27,29 @@ export class Ports {
     this.query.on("focus", (_e, cx) => { this.queryFocused = true; cx.notify(); });
     this.query.on("blur", (_e, cx) => { this.queryFocused = false; cx.notify(); });
     // Enter in the field opens the first match, as Enter on the watch's filter does.
-    this.query.on("submit", () => { const r = this.shownRows?.[0]; if (r) this.open(r); });
+    this.query.on("submit", () => { const r = this.shownRows?.[0]; if (r) this.open(mainPort(r)); });
   }
 
-  open(r) { exec("open", [`http://localhost:${r.port}/`]); }
+  open(port) { exec("open", [`http://localhost:${port}/`]); }
   go(r) { run("space.select", { id: r.spaceId }); }
   // Its console: the terminal that started it, peeked over the tab; else a new tab following the file it writes to
   // (its own log, or its Gradle daemon's, which also holds the builds run before it: the last 200 lines only).
   logs(r) {
     if (r.log?.terminal) run("terminal.peek", { terminal: r.log.terminal });
-    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs :${r.port}` });
+    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs ${r.command || r.pid}` });
   }
   // The ✕ or x: the first press arms « Confirmer ? », the second within CONFIRM_MS kills.
   stopPress(cx, r) {
     if (this.stopping[r.id] && stopState(this.stopping[r.id], Date.now()) === "stopping") return;
     if (Date.now() - (this.confirms[r.id] ?? 0) < CONFIRM_MS) this.kill(cx, r);
-    else { this.confirms[r.id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }
+    else this.arm(cx, r.id);
   }
+  // A group's Arrêter tout: the same two presses, then every process of the group not already stopping.
+  stopAllPress(cx, key, group) {
+    if (Date.now() - (this.confirms[key] ?? 0) < CONFIRM_MS) { delete this.confirms[key]; for (const r of group) if (!this.stopping[r.id]) this.kill(cx, r); }
+    else this.arm(cx, key);
+  }
+  arm(cx, key) { this.confirms[key] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }
 
   kill(cx, r) {
     delete this.confirms[r.id];
@@ -58,14 +68,15 @@ export class Ports {
   render(cx, t, shown) {
     const now = Date.now();
     const published = shared("ports");
-    const all = portRows(published, spaces());
+    const all = processRows(published, spaces());
     const query = this.query.value().trim();
     const rows = all.filter((r) => portMatches(r, query));
     this.shownRows = rows;
     const here = spaces().find((s) => s.active)?.id;
     const error = shared("ports-error");
-    // A gone row takes its state along: a later process on the same pid:port starts clean.
-    const live = new Set(all.map((r) => r.id));
+    const colors = shared("space.colors") ?? {};
+    // A gone row takes its state along: a later process with the same pid starts clean.
+    const live = new Set([...all.map((r) => r.id), ...all.map((r) => `space:${r.spaceId}`)]);
     for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
     if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = null;
 
@@ -82,13 +93,22 @@ export class Ports {
       cx.timer.after(0, () => this.backToTerminal());
     }
 
-    const DOT_TIP = { up: "Répond", starting: "Démarre : pas encore de réponse HTTP", stopping: "Arrêt en cours" };
+    const DOT_TIP = { up: "Répond", starting: "Démarre : pas encore de réponse HTTP", silent: "Ouvert, sans réponse HTTP depuis 1 min (débogueur, MCP, base…)", stopping: "Arrêt en cours" };
     const dot = (id, state) => (state === "up" ? div().bg(t.done)
+      : state === "silent" ? div().border_1().border_color(t.dim)
       : div().border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 }))
       .id(id).size(7).rounded(4).flex_none().tooltip(DOT_TIP[state]).accessibility_label(DOT_TIP[state]);
     // Underlined on hover, as a link: the port opens the browser, the space goes there.
     const link = (id, text, tip, onClick) => div().id(id).cursor_pointer().hover((s) => s.text_color(t.accent).underline())
       .role("link").tooltip(tip).accessibility_label(`${tip} : ${text}`).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
+    // A port and its dot; a silent one is no link (nothing to open in a browser).
+    const portCell = (r, p, stopping) => {
+      const state = stopping ? "stopping" : p.state;
+      return h_flex().gap(5).items_center().flex_none()
+        .child(dot(`ports-state-${r.id}-${p.port}`, state))
+        .child(p.state === "silent" ? div().text_color(t.muted).child(`:${p.port}`)
+          : link(`ports-open-${r.id}-${p.port}`, `:${p.port}`, "Ouvrir dans le navigateur", () => this.open(p.port)));
+    };
 
     const row = (r) => {
       const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
@@ -96,8 +116,9 @@ export class Ports {
       const note = stop === "stuck" ? "Toujours là après 10 s : SIGTERM ignoré, ou relancé par un superviseur (nodemon, devtools, bootRun)."
         : this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
       // A ✕ at rest, as the CI panel's row icons: the word « Arrêter » on every row outweighed the ports.
-      // Armed, it says « Confirmer ? » in full: the second click kills.
-      const stopTip = `Arrêter ${r.command || "le process"} (kill ${r.pid})`;
+      // Armed, it says « Confirmer ? » in full: the second click kills the process, so all its ports.
+      const portsText = r.ports.map((p) => `:${p.port}`).join(" ");
+      const stopTip = `Arrêter ${r.command || "le process"} (kill ${r.pid}) : ${r.ports.length > 1 ? `ses ports ${portsText}` : portsText}`;
       const stopButton = stop === "stopping" ? div().flex_none().h(20).px(4).text_size(11).text_color(t.dim).child("arrêt…")
         : h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).items_center().justify_center().rounded(4).text_size(11)
         .when(armed, (e) => e.px(4)).when(!armed, (e) => e.w(20))
@@ -113,19 +134,44 @@ export class Ports {
         .child(svg("mods/workspace-chrome/file-text.svg").size(12));
       return v_flex().gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
         .child(h_flex().gap(8).items_center()
-          // A fixed cell: :4000 and :5173 differ in width, and the dots and space names must line up.
-          .child(link(`ports-open-${r.id}`, `:${r.port}`, "Ouvrir dans le navigateur (Entrée)", () => this.open(r)).w(44).flex_none())
-          .child(dot(`ports-state-${r.id}`, stop === "stopping" ? "stopping" : r.state))
-          // The shown space in bold: its ports are also in the status bar, the others are why this panel exists.
-          .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-            .child(link(`ports-space-${r.id}`, r.spaceName, r.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(r))
-              .min_w(0).truncate().when(r.spaceId === here, (e) => e.font_semibold())))
+          .child(h_flex().flex_1().min_w(0).gap(12).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
           .child(div().id(`ports-process-${r.id}`).flex_none().text_size(11).text_color(t.dim)
             .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(r.command))
           .when(Boolean(r.log), (e) => e.child(logsButton))
           .child(stopButton))
-        .when(Boolean(note), (e) => e.child(div().pl(15).text_size(11).text_color(t.muted).child(note)));
+        // A stray has no space to name it: its folder says where it comes from.
+        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_size(11).text_color(t.dim).child(tilde(r.cwd, home()))))
+        .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(t.muted).child(note)));
     };
+
+    // A group's header: the space's mark and name (the shown one in bold), or « Hors space » for the strays,
+    // and Arrêter tout once it holds two processes.
+    const groupHeader = (first, group) => {
+      const key = `space:${first.spaceId}`;
+      const armed = now - (this.confirms[key] ?? 0) < CONFIRM_MS;
+      const color = colors[first.spaceId] ?? "ansi6";
+      const mark = first.spaceId === null ? null
+        : h_flex().size(14).flex_none().rounded(4).bg(color.startsWith("#") ? color : (MARK[color] ?? t[color])).items_center().justify_center()
+          .text_size(9).font_bold().text_color("#ffffff").child([...first.spaceName][0]?.toUpperCase() ?? "?");
+      const name = first.spaceId === null
+        ? div().id("ports-strays").text_color(t.blocked).tooltip("Process sans space, lancés depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
+        : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
+          .min_w(0).truncate().when(first.spaceId === here, (e) => e.font_semibold());
+      const stopAll = group.length > 1 && h_flex().id(`ports-stopall-${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
+        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
+        .tooltip(armed ? "Cliquer encore pour arrêter ses process" : `Arrêter ses ${group.length} process`)
+        .on_click((_e, cx) => { cx.stop_propagation(); this.stopAllPress(cx, key, group); cx.notify(); })
+        .child(armed ? "Confirmer ?" : "Arrêter tout");
+      return h_flex().gap(6).px(6).pt(8).pb(2).items_center().text_size(12)
+        .when(Boolean(mark), (e) => e.child(mark)).child(name).child(div().flex_1())
+        .when(Boolean(stopAll), (e) => e.child(stopAll));
+    };
+    // Rows come sorted by group: a header before each run of one space.
+    const body = [];
+    rows.forEach((r, i) => {
+      if (i === 0 || rows[i - 1].spaceId !== r.spaceId) body.push(groupHeader(r, rows.filter((x) => x.spaceId === r.spaceId)));
+      body.push(row(r));
+    });
 
     // ↑/↓ pick a row, Enter opens its port, g goes to its space, l shows its logs, x stops it (twice), / filters, Escape gives the keys back.
     const onKey = (e, cx) => {
@@ -139,8 +185,8 @@ export class Ports {
       }
       if (k === "up" || k === "down") this.pick(rows, this.sel, k === "up" ? -1 : 1);
       else if (k === "/") this.query.focus();
-      else if (k === "enter" && r) this.open(r);
-      else if (k === "g" && r) this.go(r);
+      else if (k === "enter" && r) this.open(mainPort(r));
+      else if (k === "g" && r?.spaceId) this.go(r);
       else if (k === "l" && r?.log) this.logs(r);
       else if (k === "x" && r) this.stopPress(cx, r);
       else if (k === "escape") this.backToTerminal();
@@ -148,7 +194,8 @@ export class Ports {
       cx.stop_propagation(); cx.notify();
     };
 
-    const count = query ? `${rows.length} / ${all.length}` : `${all.length} port${all.length > 1 ? "s" : ""}`;
+    const portCount = (list) => list.reduce((n, r) => n + r.ports.length, 0);
+    const count = query ? `${portCount(rows)} / ${portCount(all)}` : `${portCount(all)} port${portCount(all) > 1 ? "s" : ""}`;
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child("Ports des spaces")).child(div().flex_1())
       .when(Boolean(error), (e) => e.child(div().id("ports-error").min_w(0).truncate().text_size(11).text_color(t.blocked)
@@ -173,14 +220,16 @@ export class Ports {
       .child(header)
       // Five rows read at a glance: the field shows past that, or once the list has the keys (/ must reach it), or while it filters.
       .when(all.length > 5 || (keyboard && all.length > 0) || Boolean(query), (e) => e.child(filterField))
-      .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).py(10).gap(2).text_size(12)
-        .children(rows.length ? rows.map(row) : [div().px(6).text_color(t.muted).child(empty)]))
+      .child(v_flex().id("ports-body").flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).pb(10).pt(2).gap(2).text_size(12)
+        .children(rows.length ? body : [div().px(6).pt(8).text_color(t.muted).child(empty)]))
       .when(keyboard, (e) => e.child(keysHint));
   }
 
   pick(rows, from, delta) {
     this.sel = moveSel(rows.map((r) => r.id), from, delta);
     const i = rows.findIndex((r) => r.id === this.sel);
-    if (i >= 0) this.scroll.scroll_to_item(i);
+    // The body's children are the rows with a header before each group: count the headers up to this row.
+    const headers = rows.slice(0, i + 1).filter((r, j) => j === 0 || rows[j - 1].spaceId !== r.spaceId).length;
+    if (i >= 0) this.scroll.scroll_to_item(i + headers);
   }
 }

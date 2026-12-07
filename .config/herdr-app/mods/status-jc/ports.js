@@ -137,12 +137,21 @@ export function stillMapped(pids, mapped, now) {
 }
 
 // Which listeners curl asks this round, in every space (the ports panel lists them all): those
-// whose state is unknown, not up yet, or older than 30 s. The others keep their last state. previous: Map "pid:port" → { state, at }.
+// whose state is unknown, still starting, or older than 30 s (a silent one too: no curl every round
+// for a debugger). The others keep their last state.
+// since: when the listener was first seen. previous: Map "pid:port" → { state, at, since }.
 export const RECHECK_MS = 30000;
 export function healthPlan(found, previous, now) {
   return found.map((f) => {
     const before = previous.get(`${f.pid}:${f.port}`);
-    const ask = !before || before.state !== "up" || now - before.at >= RECHECK_MS;
-    return { ...f, ask, state: before?.state ?? "starting", at: before?.at ?? 0 };
+    const ask = !before || before.state === "starting" || now - before.at >= RECHECK_MS;
+    return { ...f, ask, state: before?.state ?? "starting", at: before?.at ?? 0, since: before?.since ?? now };
   });
+}
+
+// A port that still gives no HTTP answer a minute after it opened is no web server starting up
+// (a debugger, an MCP or RPC server): "silent", not a dot that blinks forever.
+export const SILENT_MS = 60000;
+export function settle(state, since, now) {
+  return state === "starting" && now - since >= SILENT_MS ? "silent" : state;
 }

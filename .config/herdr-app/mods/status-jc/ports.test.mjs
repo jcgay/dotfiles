@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/ports.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS, settle, SILENT_MS } from "./ports.js";
 
 test("listeners dedupe IPv4/IPv6 and drop ephemeral ports", () => {
   const m = parseListeners("p10\nf5\nn*:8108\nf6\nn[::1]:8108\np11\nf3\nn127.0.0.1:52698\n");
@@ -44,8 +44,24 @@ test("healthPlan asks every space, and an up port every 30 s", () => {
   const plan = (now) => healthPlan(found, previous, now).map((f) => [f.port, f.ask, f.state]);
   assert.deepEqual(plan(2000), [[8080, false, "up"], [3000, true, "starting"], [5000, true, "starting"]]);
   assert.deepEqual(plan(1000 + RECHECK_MS)[0], [8080, true, "up"]);
+  // A silent port waits like an up one.
+  const silent = new Map([["1:5005", { state: "silent", at: 1000 }]]);
+  assert.equal(healthPlan([{ pid: 1, port: 5005, space: "a" }], silent, 2000)[0].ask, false);
+  assert.equal(healthPlan([{ pid: 1, port: 5005, space: "a" }], silent, 1000 + RECHECK_MS)[0].ask, true);
   // A new pid on the same port is asked again.
   assert.equal(healthPlan([{ pid: 9, port: 8080, space: "a" }], previous, 2000)[0].ask, true);
+});
+
+test("healthPlan keeps when a listener was first seen", () => {
+  const previous = new Map([["1:8080", { state: "starting", at: 1000, since: 500 }]]);
+  const plan = healthPlan([{ pid: 1, port: 8080 }, { pid: 2, port: 3000 }], previous, 2000);
+  assert.deepEqual(plan.map((f) => f.since), [500, 2000]);
+});
+
+test("settle: a port without HTTP answer a minute on is silent", () => {
+  assert.equal(settle("starting", 0, SILENT_MS - 1), "starting");
+  assert.equal(settle("starting", 0, SILENT_MS), "silent");
+  assert.equal(settle("up", 0, SILENT_MS * 2), "up");
 });
 
 test("parseCommands keeps each listener's command name", () => {

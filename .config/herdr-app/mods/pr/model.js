@@ -293,16 +293,27 @@ export const jiraKeys = (branch, subjects = []) => {
 // The Jira search that opens every key at once.
 export const jiraSearch = (url, keys) => `${url.replace(/\/+$/, "")}/issues/?jql=${encodeURIComponent(`key in (${keys.join(",")})`)}`;
 
-// The ports panel's rows from status-jc's shared("ports"): each port with its space's name, sorted by port then pid.
-// A space closed since status-jc's round drops its rows. id `pid:port`: two processes can hold one port (IPv4, IPv6).
-export function portRows(ports, spaces) {
+// The ports panel's rows from status-jc's shared("ports"): one per process with its ports, since a kill stops them all.
+// Grouped: the strays (space null: no space, in a git checkout or a deleted folder) first, as the suspects, then each
+// space in spaces() order (the sidebar's); in a group by first port. A space closed since status-jc's round drops its rows.
+export function processRows(ports, spaces) {
+  const order = new Map(spaces.map((s, i) => [s.id, i]));
   const names = new Map(spaces.map((s) => [s.id, s.name]));
-  return (ports ?? []).filter((p) => names.has(p.space))
-    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, args: p.args, cwd: p.cwd, log: p.log ?? null, state: p.state }))
-    .sort((a, b) => a.port - b.port || a.pid - b.pid);
+  const rows = new Map();
+  for (const p of ports ?? []) {
+    if (p.space !== null && !names.has(p.space)) continue;
+    if (!rows.has(p.pid)) rows.set(p.pid, { id: String(p.pid), pid: p.pid, spaceId: p.space, spaceName: p.space === null ? null : names.get(p.space), command: p.command, args: p.args, cwd: p.cwd, log: p.log ?? null, ports: [] });
+    rows.get(p.pid).ports.push({ port: p.port, state: p.state });
+  }
+  const group = (r) => (r.spaceId === null ? -1 : order.get(r.spaceId));
+  for (const r of rows.values()) r.ports.sort((a, b) => a.port - b.port);
+  return [...rows.values()].sort((a, b) => group(a) - group(b) || a.ports[0].port - b.ports[0].port || a.pid - b.pid);
 }
 
-// A port row after a successful kill: « arrêt… » until status-jc drops it, then, past STUCK_MS, the process ignored
+// The port Enter and a click on the process open: the first that answers, else the first.
+export const mainPort = (row) => (row.ports.find((p) => p.state === "up") ?? row.ports[0]).port;
+
+// A process row after a successful kill: « arrêt… » until status-jc drops it, then, past STUCK_MS, the process ignored
 // SIGTERM or a supervisor (nodemon, devtools, bootRun) restarted it. at: when kill returned 0.
 export const STUCK_MS = 10000;
 export function stopState(at, now) {
@@ -310,15 +321,15 @@ export function stopState(at, now) {
   return now - at < STUCK_MS ? "stopping" : "stuck";
 }
 
-// A port row's process tooltip: its command line (cut at 200 characters, a JVM's classpath runs on) and its folder.
+// A process row's tooltip: its command line (cut at 200 characters, a JVM's classpath runs on) and its folder.
 export function processTip({ args, cwd }, home) {
   const line = args && args.length > 200 ? `${args.slice(0, 199)}…` : args ?? "";
   const folder = cwd && home && (cwd === home || cwd.startsWith(`${home}/`)) ? `~${cwd.slice(home.length)}` : cwd ?? "";
   return [line, folder].filter(Boolean).join("\n");
 }
 
-// The ports panel's filter (/): every typed word in « :port space process », case aside.
+// The ports panel's filter (/): every typed word in « :port… space process folder », case aside.
 export function portMatches(row, query) {
-  const text = `:${row.port} ${row.spaceName} ${row.command ?? ""}`.toLowerCase();
+  const text = `${row.ports.map((p) => `:${p.port}`).join(" ")} ${row.spaceName ?? "hors space"} ${row.command ?? ""} ${row.cwd ?? ""}`.toLowerCase();
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
 }

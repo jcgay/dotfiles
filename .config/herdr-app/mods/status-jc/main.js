@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, settle } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -76,9 +76,23 @@ function formatShortcut(keys, mac) {
 }
 
 // workspace-status, plus the ports the shown space's programs listen on.
+
+// A listener without a space worth showing: its folder is in a git checkout (git also answers inside .git,
+// where wt puts a removed worktree) or no longer exists. Asked once per pid while mapped (the round's ps and lsof) lasts.
+async function isStray(mapped, pid, cwd) {
+  if (!cwd || cwd === "/") return false;
+  const known = (mapped.strays ??= new Map());
+  if (!known.has(pid)) {
+    const git = await exec("git", ["-C", cwd, "rev-parse", "--git-dir"], { timeout: 4000 }).catch(() => null);
+    const gone = git?.code !== 0 && (await exec("test", ["-d", cwd], { timeout: 4000 }).catch(() => null))?.code === 1;
+    known.set(pid, git?.code === 0 || gone);
+  }
+  return known.get(pid);
+}
+
 export default class WorkspaceStatus extends View {
   init(_props, cx) {
-    this.ports = []; // [{ pid, port, space, state: "up" | "starting", at }]
+    this.ports = []; // [{ pid, port, space (null: a stray outside any space), state: "up" | "starting" | "silent", at, since }]
     this.mapped = null; // the last ps and lsof-cwd answers: { at, pids, parents, cwds }
     cx.timer.every(5000, (cx) => { this.refresh(cx); this.readUsage(cx); });
     cx.timer.every(2000, () => alertAgents(agents())); // timers run while the window is hidden; render may not
@@ -230,8 +244,11 @@ export default class WorkspaceStatus extends View {
         const ctx = { parents: this.mapped.parents, shells, cwds: this.mapped.cwds, roots };
         const found = [];
         for (const [pid, ports] of byPid) {
-          const space = spaceOf(pid, ctx);
-          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd: this.mapped.cwds.get(pid) ?? "", log: logOf(pid, logCtx) });
+          const cwd = this.mapped.cwds.get(pid) ?? "";
+          // No space: published (space null) only when it runs in a git checkout or a folder since deleted,
+          // the server a removed worktree left behind; the system's listeners (sync, Docker, keybase) stay out.
+          const space = spaceOf(pid, ctx) ?? (await isStray(this.mapped, pid, cwd) ? null : undefined);
+          if (space !== undefined) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd, log: logOf(pid, logCtx) });
         }
         found.sort((a, b) => a.port - b.port);
         const servers = dropWorkers(found, this.mapped.parents);
@@ -242,6 +259,7 @@ export default class WorkspaceStatus extends View {
           const r = await exec("curl", ["-s", "-o", "/dev/null", "-w", "%{http_code}", "-m", "2", `http://127.0.0.1:${f.port}/`], { timeout: 4000 }).catch(() => null);
           return { ...f, state: r ? health(r.stdout.trim(), r.code) : "starting", at: Date.now() };
         }));
+        this.ports = this.ports.map((f) => ({ ...f, state: settle(f.state, f.since, Date.now()) }));
       } catch (e) {
         console.log("ports:", e?.message ?? e);
         // The last list stays published: the ports panel says it is no longer current.
@@ -251,7 +269,8 @@ export default class WorkspaceStatus extends View {
         const list = this.ports.map(({ pid, port, space, command, args, cwd, log, state }) => ({ pid, port, space, command, args, cwd, log, state }));
         const text = JSON.stringify(list);
         if (text !== this.published) { this.published = text; setShared("ports", list); }
-        if ((this.portsError ?? null) !== (this.publishedError ?? null)) { this.publishedError = this.portsError ?? null; setShared("ports-error", this.publishedError); }
+        // Against the shared value, not a field: shared state outlives a restart, and an error kept there would stay.
+        if ((this.portsError ?? null) !== (shared("ports-error") ?? null)) setShared("ports-error", this.portsError ?? null);
         this.busy = false;
         if (this.again) this.refresh(cx);
         cx.notify();
@@ -284,11 +303,13 @@ export default class WorkspaceStatus extends View {
     const now = Date.now();
     const usage = usageWindows(this.usage, now);
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
-    const port = (p) => h_flex().id(`port-${p.port}`).gap(5).items_center().hover((s) => s.text_color(t.foreground))
-      .on_click(() => exec("open", [`http://localhost:${p.port}/`]))
+    // A silent port is no link, as in the ports panel: nothing for a browser.
+    const port = (p) => h_flex().id(`port-${p.port}`).gap(5).items_center()
+      .when(p.state !== "silent", (e) => e.hover((s) => s.text_color(t.foreground)).on_click(() => exec("open", [`http://localhost:${p.port}/`])))
       .child(`:${p.port}`)
-      .child(p.state === "up"
-        ? div().size(6).rounded(3).bg(t.done)
+      .child(p.state === "up" ? div().size(6).rounded(3).bg(t.done)
+        // silent: open, but no HTTP answer a minute on (a debugger, an MCP server); still, not blinking.
+        : p.state === "silent" ? div().size(6).rounded(3).border_1().border_color(t.dim)
         : div().size(6).rounded(3).border_1().border_color(t.working).loop("opacity", { from: 0.3, to: 1, period: 1200 }));
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(11.8).text_color(t.muted)
       // This computer is the usual case: only a remote space names its machine.
