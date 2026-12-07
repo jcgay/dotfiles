@@ -7,7 +7,7 @@ import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
 import { openRound } from "./opener.js";
 import { squashRound } from "./squasher.js";
-import { usageWindows, resetLabel } from "./usage.js";
+import { usageWindows, clock, usageTooltip } from "./usage.js";
 import { step, clickCommand } from "./alerts.js";
 
 const WATCH = "pr-watch";
@@ -136,7 +136,8 @@ export default class WorkspaceStatus extends View {
   }
 
   // Claude's usage, written by ~/.claude/statusline-command.sh at each response of any session.
-  // Unreadable or half-parsed: keep the last good value. Redraw only when the file changed.
+  // Unreadable or half-parsed: keep the last good value. Redraw only when the file changed: the
+  // 5 h projection, which moves with the time, relies on refresh's notify every 5 s.
   readUsage(cx) {
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${home()}/.cache/claude-usage.json`).catch(() => null);
@@ -346,18 +347,20 @@ export default class WorkspaceStatus extends View {
         .on_click(() => { run("layout.select", { stack: "panel-body", child: "watch" }); run("layout.show", { id: "panel" }); setShared("watch-focus", Date.now()); })
         .child(div().size(6).rounded(3).bg(violetOf(t.ansi5))).child(`${mine} PR à toi`)))
       .when(usage.length > 0, el => el.child(h_flex().id("claude-usage").gap(6).items_center()
-        .tooltip(usage.map((w) => `Claude ${w.name === "5h" ? "5 heures" : "7 jours"} : ${w.pct} %${w.reset ? ` jusqu'à ${resetLabel(w.reset, now)}` : ""}${w.full ? `, plein vers ${resetLabel(w.full, now)} au rythme actuel` : w.end != null ? `, ~${w.end} % au reset au rythme actuel` : ""}`).join("\n"))
-        // "Claude  5 h 6 % jusqu'à 10:40 · semaine 11 %": a label per window and a separator, not figures run together.
+        .tooltip(usageTooltip(usage, now))
+        // "Claude  5 h 13 % → ~16 % à 15:40 · semaine 14 %": where the window is, where the pace
+        // leads and when; "5 h 62 % plein ~15:40" once it runs out first, one time only in the bar.
         .child(div().text_color(t.dim).child("Claude"))
         .children(usage.flatMap((w, i) => [
           ...(i > 0 ? [div().text_color(t.dim).child("·")] : []),
           h_flex().gap(4).items_center()
             .child(div().text_color(t.dim).child(w.name === "5h" ? "5 h" : "semaine"))
             .child(div().text_color(w.pct >= 90 ? t.blocked : w.pct >= 70 ? t.working : t.muted).child(`${w.pct} %`))
-            .when(w.name === "5h" && Boolean(w.reset), el => el.child(div().text_color(t.dim).child(`jusqu'à ${resetLabel(w.reset, now)}`)))
-            // Where the pace leads: the time it runs out, else the share used at the reset.
-            .when(Boolean(w.full), el => el.child(div().text_color(t.blocked).child(`plein ~${resetLabel(w.full, now)}`)))
-            .when(!w.full && w.end != null, el => el.child(div().text_color(w.end >= 90 ? t.working : t.dim).child(`→ ~${w.end} %`))),
+            .when(Boolean(w.full), el => el.child(div().text_color(t.blocked).child(`plein ~${clock(w.full)}`)))
+            .when(!w.full && w.end != null, el => el
+              .child(div().text_color(w.end >= 90 ? t.working : t.dim).child(`→ ~${w.end} %`))
+              .child(div().text_color(t.dim).child(`à ${clock(w.reset)}`)))
+            .when(w.name === "5h" && !w.full && w.end == null && Boolean(w.reset), el => el.child(div().text_color(t.dim).child(`jusqu'à ${clock(w.reset)}`))),
         ]))))
       .child(div().flex_1())
       .when(shown.length > 0, el => el.child(h_flex().gap(12).items_center().children(shown.map(port))))
