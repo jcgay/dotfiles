@@ -16,6 +16,7 @@ const FLASH_MS = 4000; // « java arrêté » stays in the header this long once
 export class Ports {
   constructor(cx) {
     this.confirms = {}; // row id (pid), or `space:<id>` for a group's Arrêter tout -> time of the first click
+    this.fading = {}; // same keys -> the confirms time whose fade has started
     this.notes = {}; // row id -> { text, at }
     this.stopping = {}; // row id -> { at: when kill returned 0, label }: « arrêt… », then « toujours là » and Forcer
     this.flash = null; // { text, at }: the last stop that went through, said in the header
@@ -59,7 +60,17 @@ export class Ports {
     }
     else this.arm(cx, key);
   }
-  arm(cx, key) { this.confirms[key] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }
+  // Armed, the words fade over CONFIRM_MS: drawn whole first, then their fading target (a transition runs on a change).
+  arm(cx, key) {
+    const at = this.confirms[key] = Date.now();
+    cx.timer.after(30, (cx) => { this.fading[key] = at; cx.notify(); });
+    cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify());
+  }
+  // The armed words of key: their own id, so the fade starts fresh and the name comes back at once.
+  armedWords(el, key) {
+    const fading = this.fading[key] === this.confirms[key];
+    return el.opacity(fading ? 0.6 : 1).transition("opacity", { duration: CONFIRM_MS - 30, easing: "linear" });
+  }
 
   kill(cx, r, force = false) {
     delete this.confirms[r.id];
@@ -106,7 +117,7 @@ export class Ports {
     // the stop went through, said a moment in the header.
     const running = new Set((published ?? []).map((p) => String(p.pid)));
     for (const [id, s] of Object.entries(this.stopping)) if (!live.has(id) && !running.has(id)) { this.flash = { text: `${s.label} arrêté`, at: now }; cx.timer.after(FLASH_MS + 50, (cx) => cx.notify()); }
-    for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
+    for (const map of [this.confirms, this.fading, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
     // The picked row gone (stopped): the one now at its place, so x x goes on down the list.
     if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = rows[Math.min(this.selIndex ?? 0, rows.length - 1)]?.id ?? null;
 
@@ -169,24 +180,30 @@ export class Ports {
         .when(!error && stop !== "stopping", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed || stop === "stuck" ? t.blocked : t.foreground))
           .tooltip(armed ? `Cliquer encore pour arrêter ${name}` : stopTip).accessibility_label(armed ? `Confirmer l'arrêt de ${name}` : stopTip)
           .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); }))
-        .text_color(armed || stop === "stuck" ? t.blocked : t.dim)
+        .text_color(armed || stop === "stuck" ? t.blocked : t.muted)
         .child(svg("mods/pane/close.svg").size(13));
       const processText = stop === "stopping" ? "arrêt…" : armed ? `${stop === "stuck" ? "Forcer" : "Arrêter"} ${name} ?` : name;
       const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
       const logsButton = h_flex().id(`ports-logs-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
-        .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
         .tooltip(logsTip).accessibility_label(logsTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.logs(r); cx.notify(); })
         .child(svg("mods/workspace-chrome/file-text.svg").size(13));
       // A click on the row picks it (the keys then act on it); hover answers the pointer, as the CI view's rows.
-      return v_flex().id(`ports-row-${r.id}`).gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
-        .when(r.id !== this.sel, (e) => e.hover((s) => s.bg(t.hover)))
+      // The pick shows only while the list holds the keys: elsewhere it would say where keys go that go elsewhere.
+      const picked = keyboard && r.id === this.sel;
+      return v_flex().id(`ports-row-${r.id}`).gap(2).px(6).py(3).rounded(6).when(picked, (e) => e.bg(t.selected))
+        .when(!picked, (e) => e.hover((s) => s.bg(t.hover)))
         .on_click((_e, cx) => { this.sel = r.id; this.selIndex = rows.findIndex((x) => x.id === r.id); cx.notify(); })
         .child(h_flex().gap(8).items_center()
-          .child(h_flex().flex_1().min_w(0).gap(12).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
+          // Wrapped: a JVM with its app, management, debug and JMX ports does not fit beside the name.
+          .child(h_flex().flex_1().min_w(0).flex_wrap().gap_x(12).gap_y(2).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
           // At most 140px: a long name (codebase-memory-mcp) never squeezes the ports; the tooltip has it whole.
-          .child(div().id(`ports-process-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.muted)
-            .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(processText))
+          .child(div().id(`ports-${armed ? "armed" : "process"}-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.muted)
+            .when(armed, (e) => this.armedWords(e, r.id))
+            // « arrêt… » says when it will end: the row goes at status-jc's next round.
+            .when(stop === "stopping", (e) => e.tooltip("Signal envoyé : la ligne part au prochain tour de status-jc (toutes les 5 s)"))
+            .when(stop !== "stopping" && Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(processText))
           // The logs slot is kept without logs: the process names end on one edge.
           .child(r.log ? logsButton : div().w(20).flex_none())
           .child(stopButton))
@@ -214,10 +231,11 @@ export class Ports {
         : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
           .min_w(0).truncate().when(first.spaceId === here, (e) => e.font_semibold());
       const stopAllTip = armed ? `Cliquer encore pour arrêter ${group.map((r) => processName(r)).join(", ")}` : `Arrêter ses ${group.length} process`;
-      const stopAll = group.length > 1 && !error && h_flex().id(`ports-stopall-${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
+      const stopAll = group.length > 1 && !error && h_flex().id(`ports-stopall-${armed ? "armed-" : ""}${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
         .text_color(armed ? t.blocked : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
         .tooltip(stopAllTip).accessibility_label(stopAllTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.stopAllPress(cx, key, group); cx.notify(); })
+        .when(armed, (e) => this.armedWords(e, key))
         .child(armed ? `Arrêter les ${group.length} ?` : "Arrêter tout");
       return h_flex().gap(6).px(6).pt(8).pb(2).items_center().text_size(12)
         .when(Boolean(mark), (e) => e.child(mark)).child(name).child(div().flex_1())
