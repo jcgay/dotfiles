@@ -258,7 +258,8 @@ export class Ports {
         else return;
         cx.stop_propagation(); cx.notify(); return;
       }
-      if (k === "up" || k === "down") this.pick(rows, this.sel, k === "up" ? -1 : 1);
+      // An arrow folds the help, as the watch's, so the picked row stays in sight.
+      if (k === "up" || k === "down") { this.helpOpen = false; this.pick(rows, this.sel, k === "up" ? -1 : 1); }
       // The field may not be drawn yet (keys from a click): draw it, then focus it once laid out.
       else if (k === "/") { this.byKeys = true; cx.timer.after(30, () => this.query.focus()); }
       else if (k === "enter" && r && mainPort(r)) this.open(mainPort(r));
@@ -279,6 +280,36 @@ export class Ports {
       : `${ports} port${ports > 1 ? "s" : ""}${all.length !== ports ? ` · ${all.length} process` : ""}`;
     const flash = this.flash && now - this.flash.at < FLASH_MS ? this.flash.text : null;
     const frozenFor = error ? Math.floor((now - this.errorSince) / 60000) : 0;
+    // The « ? » help, as the watch's: what a dot, a group and each control mean, kept out of the list's way.
+    // Text in muted, not dim: at 11px dim reads at 3:1.
+    const section = (title) => div().pt(8).pb(2).font_semibold().text_color(t.muted).child(title.toUpperCase());
+    const legend = (items) => v_flex().gap(4).children(items.map(([mark, text]) => h_flex().gap(8).items_start()
+      .child(h_flex().w(44).flex_none().h(16).items_center().child(mark)).child(div().flex_1().min_w(0).text_color(t.muted).child(text))));
+    const help = v_flex().gap(2).mx(6).mt(8).mb(4).p(10).rounded(8).bg(t.raised).text_size(11)
+      .child(div().text_color(t.muted).child("Les ports ouverts par les programmes des spaces de cet ordinateur, une ligne par process (l'arrêter ferme tous ses ports), relus par status-jc toutes les 5 s."))
+      .child(section("Points"))
+      .child(legend([
+        [dot("help-up", "up"), "répond en HTTP (ou une base : le port accepte la connexion)"],
+        [dot("help-starting", "starting"), "démarre : pas encore de réponse"],
+        [dot("help-silent", "silent"), "ouvert sans réponse HTTP depuis 1 min (débogueur, MCP) : pas un lien"],
+        [dot("help-stopping", "stopping"), "arrêt en cours"],
+      ]))
+      .child(section("Groupes"))
+      .child(legend([
+        [div().text_color(t.blocked).child("Hors"), "Hors space : ni un space ni un terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé (un serveur oublié, un worktree retiré)"],
+        ["tout", "Arrêter tout, dans l'en-tête d'un groupe de deux process ou plus"],
+      ]))
+      .child(section("Clavier"))
+      .child(legend([
+        ["⌘⇧K", "ouvre le panneau et lui donne le clavier (un clic aussi)"],
+        ["↑ ↓", "choisit une ligne"],
+        ["⏎", "ouvre son port qui répond dans le navigateur"],
+        ["g", "va à son space"],
+        ["l", "ses logs : le terminal qui l'a lancé, sinon son fichier de log"],
+        ["x x", "l'arrête (kill), deux fois en 4 s ; s'il est encore là après 10 s, kill -9"],
+        ["/", "filtre : port, space, process ou dossier"],
+        ["Échap", "défait un arrêt armé, vide le filtre, puis rend le clavier au terminal"],
+      ]));
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child("Ports des spaces")).child(div().flex_1())
       // Frozen: how long, and a click unfolds status-jc's reason under the header.
@@ -287,7 +318,10 @@ export class Ports {
         .on_click((_e, cx) => { cx.stop_propagation(); this.errorOpen = !this.errorOpen; cx.notify(); })
         .child(`liste figée${frozenFor ? ` · depuis ${frozenFor} min` : ""}`)))
       .when(!error && Boolean(flash), (e) => e.child(div().min_w(0).truncate().text_size(11).text_color(t.done).child(flash)))
-      .when(!error && !flash && all.length > 0, (e) => e.child(div().text_size(11).text_color(t.muted).child(count)));
+      .when(!error && !flash && all.length > 0, (e) => e.child(div().text_size(11).text_color(t.muted).child(count)))
+      .child(h_flex().id("ports-help").flex_none().w(20).h(20).items_center().justify_center().rounded(10).border_1().border_color(t.border).text_size(11).cursor_pointer()
+        .text_color(this.helpOpen ? t.foreground : t.muted).hover((s) => s.bg(t.hover)).tooltip(this.helpOpen ? "Masquer l'aide" : "Aide").accessibility_label(this.helpOpen ? "Masquer l'aide" : "Aide")
+        .on_click((_e, cx) => { cx.stop_propagation(); this.helpOpen = !this.helpOpen; cx.notify(); }).child("?"));
     const errorNote = div().px(14).pt(8).text_size(11).text_color(t.blocked).child(`La liste est celle du dernier tour réussi. status-jc : ${error}`);
     // The panel's own mouse down takes the keyboard for the list (track_focus below): a click in the field stops there.
     const filterField = h_flex().id("ports-filter").gap(6).items_center().mx(14).mt(10).h(28).px(8).rounded(6).flex_none()
@@ -301,7 +335,7 @@ export class Ports {
     // Only while it holds the keys, right under the last row where the eye is, on one line: the panel otherwise stays a plain list.
     // Text at 11px reads in muted (5.4:1 on the background); dim (3.1:1) is kept for icons.
     const keysHint = div().px(6).pt(10).text_size(11).text_color(t.muted).truncate()
-      .child("↑↓ choisir · ⏎ ouvrir · g space · l logs · x×2 arrêter · / filtrer · Échap");
+      .child("↑↓ choisir · ⏎ ouvrir · g space · l logs · x×2 arrêter · / filtrer · Échap rendre la main");
     // The accent border says the list holds the keyboard, as the watch's.
     return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1()
       .border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)
@@ -313,6 +347,7 @@ export class Ports {
       .when(all.length > 5 || (this.byKeys && all.length > 0) || this.queryFocused || Boolean(query), (e) => e.child(filterField))
       // Frozen rows are no longer live: dimmed, not below readable (« liste figée » in red already says it).
       .child(v_flex().id("ports-body").when(Boolean(error), (e) => e.opacity(0.8)).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).pb(10).pt(2).gap(2).text_size(12)
+        .when(this.helpOpen, (e) => e.child(help))
         .children(rows.length ? body : [div().px(6).pt(8).text_color(t.muted).child(empty)])
         .when(keyboard && rows.length > 0, (e) => e.child(keysHint)));
   }
@@ -321,8 +356,8 @@ export class Ports {
     this.sel = moveSel(rows.map((r) => r.id), from, delta);
     const i = rows.findIndex((r) => r.id === this.sel);
     this.selIndex = Math.max(i, 0);
-    // The body's children are the rows with a header before each group: count the headers up to this row.
+    // The body's children are the help when open, then the rows with a header before each group: count them up to this row.
     const headers = rows.slice(0, i + 1).filter((r, j) => j === 0 || rows[j - 1].spaceId !== r.spaceId).length;
-    if (i >= 0) this.scroll.scroll_to_item(i + headers);
+    if (i >= 0) this.scroll.scroll_to_item(i + headers + (this.helpOpen ? 1 : 0));
   }
 }
