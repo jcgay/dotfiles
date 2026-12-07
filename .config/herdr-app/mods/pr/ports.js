@@ -34,12 +34,22 @@ export class Ports {
   }
 
   open(port) { exec("open", [`http://localhost:${port}/`]); }
-  go(r) { run("space.select", { id: r.spaceId }); }
+  // Its space; a stray has none: a new one on its folder (refused by Herdr when the folder is gone).
+  go(r) {
+    if (r.spaceId) run("space.select", { id: r.spaceId });
+    else if (r.cwd) run("space.new", { folder: r.cwd, name: r.cwd.split("/").pop() });
+  }
   // Its console: the terminal that started it, peeked over the tab; else a new tab following the file it writes to
   // (its own log, or its Gradle daemon's, which also holds the builds run before it: the last 200 lines only).
   logs(r) {
     if (r.log?.terminal) run("terminal.peek", { terminal: r.log.terminal });
-    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs ${processName(r) || r.pid}` });
+    else if (r.log?.file) {
+      // Its tab when one is already open in the shown space: a second l goes back to it, not a second tail.
+      const name = `logs ${processName(r) || r.pid}`;
+      const open = spaces().find((s) => s.active)?.tabs.find((t) => t.named && t.name === name);
+      if (open) run("tab.select", { id: open.id });
+      else run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name });
+    }
   }
   // The ✕ or x: the first press arms « Confirmer ? », the second within CONFIRM_MS kills; once SIGTERM was
   // ignored (stuck), the same two presses send SIGKILL. Never from a frozen list: its pids may be stale.
@@ -207,8 +217,10 @@ export class Ports {
           // The logs slot is kept without logs: the process names end on one edge.
           .child(r.log ? logsButton : div().w(20).flex_none())
           .child(stopButton))
-        // A stray has no space to name it: its folder says where it comes from.
-        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.muted).child(tilde(r.cwd, home()))))
+        // A stray has no space to name it: its folder says where it comes from. The picked row shows it too, and its
+        // command line: what the tooltip says, for the keyboard.
+        .when((r.spaceId === null || picked) && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.muted).child(tilde(r.cwd, home()))))
+        .when(picked && Boolean(r.args), (e) => e.child(div().pl(12).min_w(0).truncate().text_size(11).text_color(t.muted).font_family(mono).child(r.args)))
         // A refused kill is an error; the stuck note explains.
         .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(note === failed ? t.blocked : t.muted).child(note)));
     };
@@ -263,11 +275,19 @@ export class Ports {
       // The field may not be drawn yet (keys from a click): draw it, then focus it once laid out.
       else if (k === "/") { this.byKeys = true; cx.timer.after(30, () => this.query.focus()); }
       else if (k === "enter" && r && mainPort(r)) this.open(mainPort(r));
-      else if (k === "g" && r?.spaceId) this.go(r);
+      else if (k === "g" && r && (r.spaceId || r.cwd)) this.go(r);
+      // 1 to 9: that port of the row, when it answers or starts (a silent one is no link either).
+      else if (/^[1-9]$/.test(k) && r?.ports[Number(k) - 1] && r.ports[Number(k) - 1].state !== "silent") this.open(r.ports[Number(k) - 1].port);
+      // Shift-x: the group's Arrêter tout, when it has one.
+      else if (k === "shift-x" && r && !error) {
+        const group = rows.filter((x) => x.spaceId === r.spaceId);
+        if (group.length > 1) this.stopAllPress(cx, `space:${r.spaceId}`, group);
+      }
       else if (k === "l" && r?.log) this.logs(r);
       else if (k === "x" && r) this.stopPress(cx, r);
       // Escape undoes the nearest thing first: an armed stop, then the filter, then the keys go back to the terminal.
       else if (k === "escape" && r && now - (this.confirms[r.id] ?? 0) < CONFIRM_MS) delete this.confirms[r.id];
+      else if (k === "escape" && r && now - (this.confirms[`space:${r.spaceId}`] ?? 0) < CONFIRM_MS) delete this.confirms[`space:${r.spaceId}`];
       else if (k === "escape" && this.query.value()) this.query.set_value("");
       else if (k === "escape") this.backToTerminal();
       else return;
@@ -303,10 +323,10 @@ export class Ports {
       .child(legend([
         ["⌘⇧K", "ouvre le panneau et lui donne le clavier (un clic aussi)"],
         ["↑ ↓", "choisit une ligne"],
-        ["⏎", "ouvre son port qui répond dans le navigateur"],
-        ["g", "va à son space"],
-        ["l", "ses logs : le terminal qui l'a lancé, sinon son fichier de log"],
-        ["x x", "l'arrête (kill), deux fois en 4 s ; s'il est encore là après 10 s, kill -9"],
+        ["⏎", "ouvre son port qui répond dans le navigateur ; 1 à 9 : son 1er, 2e… port"],
+        ["g", "va à son space ; pour un process hors space, en ouvre un sur son dossier"],
+        ["l", "ses logs : le terminal qui l'a lancé, sinon son fichier de log (l'onglet déjà ouvert, s'il y en a un)"],
+        ["x x", "l'arrête (kill), deux fois en 4 s ; s'il est encore là après 10 s, kill -9 ; ⇧X deux fois : Arrêter tout de son groupe"],
         ["/", "filtre : port, space, process ou dossier"],
         ["Échap", "défait un arrêt armé, vide le filtre, puis rend le clavier au terminal"],
       ]));
@@ -332,10 +352,11 @@ export class Ports {
     const empty = published === undefined ? "Lecture des ports…"
       : all.length === 0 ? "Aucun port ouvert dans les spaces de cet ordinateur (ports sous 32768)."
       : `Aucun port ne correspond à « ${query} ». Échap pour effacer.`;
-    // Only while it holds the keys, right under the last row where the eye is, on one line: the panel otherwise stays a plain list.
+    // Only while it holds the keys, right under the last row where the eye is: the panel otherwise stays a plain list.
+    // It wraps: at the side panel's width one line would cut off « Échap rendre la main », the way back to the terminal.
     // Text at 11px reads in muted (5.4:1 on the background); dim (3.1:1) is kept for icons.
-    const keysHint = div().px(6).pt(10).text_size(11).text_color(t.muted).truncate()
-      .child("↑↓ choisir · ⏎ ouvrir · g space · l logs · x×2 arrêter · / filtrer · Échap rendre la main");
+    const keysHint = div().px(6).pt(10).text_size(11).text_color(t.muted)
+      .child("↑↓ choisir · ⏎ ou 1-9 ouvrir · g space · l logs · x×2 arrêter (⇧X le groupe) · / filtrer · Échap rendre la main");
     // The accent border says the list holds the keyboard, as the watch's.
     return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1()
       .border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)
