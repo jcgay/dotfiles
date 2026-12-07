@@ -5,7 +5,7 @@
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, run, spaces, shared, home, focused, settings } from "herdr";
-import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel, pidCheck, killNote } from "./model.js";
+import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel, pidCheck, killNote, processName } from "./model.js";
 
 const tilde = (path, home) => (path && home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path ?? "");
 
@@ -38,7 +38,7 @@ export class Ports {
   // (its own log, or its Gradle daemon's, which also holds the builds run before it: the last 200 lines only).
   logs(r) {
     if (r.log?.terminal) run("terminal.peek", { terminal: r.log.terminal });
-    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs ${r.command || r.pid}` });
+    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs ${processName(r) || r.pid}` });
   }
   // The ✕ or x: the first press arms « Confirmer ? », the second within CONFIRM_MS kills; once SIGTERM was
   // ignored (stuck), the same two presses send SIGKILL. Never from a frozen list: its pids may be stale.
@@ -65,7 +65,7 @@ export class Ports {
     delete this.confirms[r.id];
     const args = force ? ["-9", String(r.pid)] : [String(r.pid)];
     const stopped = () => {
-      this.stopping[r.id] = { at: Date.now(), label: `${r.command || r.pid} ${r.ports.map((p) => `:${p.port}`).join(" ")}` };
+      this.stopping[r.id] = { at: Date.now(), label: `${processName(r) || r.pid} ${r.ports.map((p) => `:${p.port}`).join(" ")}` };
       delete this.notes[r.id]; cx.timer.after(STUCK_MS + 50, (cx) => cx.notify());
     };
     cx.spawn(async (cx) => {
@@ -152,24 +152,26 @@ export class Ports {
       const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
       const stop = stopState(this.stopping[r.id]?.at, now);
       const failed = this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
-      const note = stop === "stuck" ? `Toujours là après 10 s : SIGTERM ignoré. ${r.log ? "Ses logs (l) disent pourquoi ; " : ""}le ✕ rouge force l'arrêt (SIGKILL), sans le laisser fermer proprement.` : failed;
+      const name = processName(r) || "le process";
+      // 10 s is short for a JVM closing cleanly: not yet stopped, not « SIGTERM ignored ».
+      const note = stop === "stuck" ? `Pas encore arrêté après 10 s. ${r.log ? "Ses logs (l) peuvent dire pourquoi ; " : ""}le ✕ rouge force l'arrêt (SIGKILL), sans le laisser fermer proprement.` : failed;
       // A ✕ at rest, as the CI panel's row icons: the word « Arrêter » on every row outweighed the ports.
-      // Armed, it says « Confirmer ? » in full: the second click kills the process, so all its ports.
+      // Armed, the name's slot asks « Arrêter vite ? »: the target stays named at the second click.
       const portsText = r.ports.map((p) => `:${p.port}`).join(" ");
       const stopTip = error ? "Liste figée : arrêt désactivé, son pid peut avoir changé"
-        : stop === "stuck" ? `Forcer l'arrêt de ${r.command || "le process"} (kill -9 ${r.pid})`
-        : `Arrêter ${r.command || "le process"} (kill ${r.pid}) : ${r.ports.length > 1 ? `ses ports ${portsText}` : portsText}`;
+        : stop === "stuck" ? `Forcer l'arrêt de ${name} (kill -9 ${r.pid})`
+        : `Arrêter ${name} (kill ${r.pid}) : ${r.ports.length > 1 ? `ses ports ${portsText}` : portsText}`;
       // A fixed 20px ✕ in every state, so nothing moves under the pointer between the two clicks: the words
-      // (« Confirmer ? », « arrêt… ») take the process name's place. Red once stuck: the next stop is SIGKILL.
+      // (« Arrêter vite ? », « arrêt… ») take the process name's place. Red once stuck: the next stop is SIGKILL.
       const stopButton = h_flex().id(`ports-kill-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
         .when(stop === "stopping", (e) => e.opacity(0))
         .when(Boolean(error) && stop !== "stopping", (e) => e.opacity(0.4).tooltip(stopTip).accessibility_label(stopTip))
         .when(!error && stop !== "stopping", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed || stop === "stuck" ? t.blocked : t.foreground))
-          .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
+          .tooltip(armed ? `Cliquer encore pour arrêter ${name}` : stopTip).accessibility_label(armed ? `Confirmer l'arrêt de ${name}` : stopTip)
           .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); }))
         .text_color(armed || stop === "stuck" ? t.blocked : t.dim)
         .child(svg("mods/pane/close.svg").size(13));
-      const processText = stop === "stopping" ? "arrêt…" : armed ? (stop === "stuck" ? "Forcer (kill -9) ?" : "Confirmer ?") : r.command;
+      const processText = stop === "stopping" ? "arrêt…" : armed ? `${stop === "stuck" ? "Forcer" : "Arrêter"} ${name} ?` : name;
       const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
       const logsButton = h_flex().id(`ports-logs-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
         .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -208,14 +210,15 @@ export class Ports {
         : h_flex().size(16).flex_none().rounded(4).bg(m.fill ?? t.accent).items_center().justify_center()
           .text_size(9.5).font_bold().text_color("#ffffff").child(m.letter ?? [...first.spaceName][0]?.toUpperCase() ?? "?");
       const name = first.spaceId === null
-        ? div().id("ports-strays").text_color(t.blocked).tooltip("Process sans space, lancés depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
+        ? div().id("ports-strays").text_color(t.blocked).tooltip("Ni space ni terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
         : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
           .min_w(0).truncate().when(first.spaceId === here, (e) => e.font_semibold());
+      const stopAllTip = armed ? `Cliquer encore pour arrêter ${group.map((r) => processName(r)).join(", ")}` : `Arrêter ses ${group.length} process`;
       const stopAll = group.length > 1 && !error && h_flex().id(`ports-stopall-${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
         .text_color(armed ? t.blocked : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
-        .tooltip(armed ? "Cliquer encore pour arrêter ses process" : `Arrêter ses ${group.length} process`)
+        .tooltip(stopAllTip).accessibility_label(stopAllTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.stopAllPress(cx, key, group); cx.notify(); })
-        .child(armed ? "Confirmer ?" : "Arrêter tout");
+        .child(armed ? `Arrêter les ${group.length} ?` : "Arrêter tout");
       return h_flex().gap(6).px(6).pt(8).pb(2).items_center().text_size(12)
         .when(Boolean(mark), (e) => e.child(mark)).child(name).child(div().flex_1())
         .when(Boolean(stopAll), (e) => e.child(stopAll));
@@ -253,7 +256,9 @@ export class Ports {
     };
 
     const portCount = (list) => list.reduce((n, r) => n + r.ports.length, 0);
-    const count = query ? `${portCount(rows)} / ${portCount(all)}` : `${portCount(all)} port${portCount(all) > 1 ? "s" : ""}`;
+    // Ports and processes both: a row is a process, Arrêter tout counts processes.
+    const ports = portCount(all), count = query ? `${portCount(rows)} / ${ports} ports`
+      : `${ports} port${ports > 1 ? "s" : ""}${all.length !== ports ? ` · ${all.length} process` : ""}`;
     const flash = this.flash && now - this.flash.at < FLASH_MS ? this.flash.text : null;
     const frozenFor = error ? Math.floor((now - this.errorSince) / 60000) : 0;
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
@@ -274,7 +279,7 @@ export class Ports {
       .child(Input.new(this.query).flex_1().min_w(0).text_size(12).text_color(t.foreground));
     const empty = published === undefined ? "Lecture des ports…"
       : all.length === 0 ? "Aucun port ouvert dans les spaces de cet ordinateur (ports sous 32768)."
-      : `Aucun port ne correspond à « ${query} ».`;
+      : `Aucun port ne correspond à « ${query} ». Échap pour effacer.`;
     // Only while it holds the keys, right under the last row where the eye is, on one line: the panel otherwise stays a plain list.
     // Text at 11px reads in muted (5.4:1 on the background); dim (3.1:1) is kept for icons.
     const keysHint = div().px(6).pt(10).text_size(11).text_color(t.muted).truncate()

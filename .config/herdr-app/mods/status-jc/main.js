@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, settle } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, settle, underShells, spaceByCwd } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -88,6 +88,28 @@ async function isStray(mapped, pid, cwd) {
     known.set(pid, git?.code === 0 || gone);
   }
   return known.get(pid);
+}
+
+// A command line for the ports panel: a JVM's classpath runs to kilobytes, so without it, then its start (the
+// tooltip) and its end (the main class the panel names the row after, before the program's own arguments).
+// The pr mod's model.js has a copy, for its check before a kill (a mod cannot import another's files).
+const clip = (args) => {
+  const short = args.replace(/(\s-(?:cp|classpath|-class-path)\s)\S+/, "$1…");
+  return short.length > 500 ? `${short.slice(0, 200)} … ${short.slice(-300)}` : short;
+};
+
+// A listener no space claims, run from a folder where a process of a Herdr terminal also runs: that terminal's
+// space (an agent's QA server, forked by the Gradle daemon, while its gradlew client waits). The terminals'
+// processes' folders are read once per mapped, and only when such a listener shows up.
+
+async function adoptedSpace(mapped, cwd, shells) {
+  if (!cwd || cwd === "/" || cwd === home()) return null;
+  if (!mapped.termCwds) {
+    const pids = underShells(mapped.parents, shells);
+    const out = pids.length ? await exec("lsof", ["-a", "-d", "cwd", "-Fn", "-p", pids.join(",")], { timeout: 4000 }).catch(() => null) : null;
+    mapped.termCwds = parseCwds(out?.stdout ?? "");
+  }
+  return spaceByCwd(cwd, { parents: mapped.parents, shells, cwds: mapped.termCwds });
 }
 
 export default class WorkspaceStatus extends View {
@@ -247,8 +269,8 @@ export default class WorkspaceStatus extends View {
           const cwd = this.mapped.cwds.get(pid) ?? "";
           // No space: published (space null) only when it runs in a git checkout or a folder since deleted,
           // the server a removed worktree left behind; the system's listeners (sync, Docker, keybase) stay out.
-          const space = spaceOf(pid, ctx) ?? (await isStray(this.mapped, pid, cwd) ? null : undefined);
-          if (space !== undefined) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd, log: logOf(pid, logCtx) });
+          const space = spaceOf(pid, ctx) ?? (await isStray(this.mapped, pid, cwd) ? await adoptedSpace(this.mapped, cwd, shells) : undefined);
+          if (space !== undefined) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: clip(this.mapped.args.get(pid) ?? ""), cwd, log: logOf(pid, logCtx) });
         }
         found.sort((a, b) => a.port - b.port);
         const servers = dropWorkers(found, this.mapped.parents);

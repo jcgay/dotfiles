@@ -113,6 +113,32 @@ export function spaceOf(pid, { parents, shells, cwds, roots }) {
   return hit?.space ?? null;
 }
 
+// The processes started from a Herdr terminal (shells: Map shell pid → space id), the shells left out:
+// where a server forked away from its terminal (bootRun by the Gradle daemon) may still have its launcher.
+export function underShells(parents, shells) {
+  const under = [];
+  for (const pid of parents.keys()) {
+    if (shells.has(pid)) continue;
+    for (let p = parents.get(pid), hops = 0; p > 1 && hops < 64; p = parents.get(p), hops++) {
+      if (shells.has(p)) { under.push(pid); break; }
+    }
+  }
+  return under;
+}
+
+// The space of a server no terminal is an ancestor of, from a process of a terminal running in the same
+// folder: an agent's `./gradlew bootRun` client waits there while the daemon's JVM serves the port.
+// cwds: Map pid → cwd of underShells' processes.
+export function spaceByCwd(cwd, { parents, shells, cwds }) {
+  for (const [pid, c] of cwds) {
+    if (c !== cwd) continue;
+    for (let p = pid, hops = 0; p > 1 && hops < 64; p = parents.get(p), hops++) {
+      if (shells.has(p)) return shells.get(p);
+    }
+  }
+  return null;
+}
+
 // A server whose workers share its socket (nginx, gunicorn, node cluster) lists each worker on its port:
 // keep the process whose parent does not hold that port too, so one row, one curl, and Arrêter hits the master.
 // found: [{ pid, port, ... }]; parents: Map pid → ppid.

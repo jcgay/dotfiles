@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote, processName } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -369,10 +369,27 @@ test("pidCheck: gone, reused or the same process", () => {
   assert.equal(pidCheck("  java -jar app.jar\n", "java -jar app.jar"), "same");
   assert.equal(pidCheck("node vite\n", "java -jar app.jar"), "other");
   assert.equal(pidCheck("node vite\n", undefined), "same");
+  // status-jc publishes a JVM's command line without its classpath, and a long one cut.
+  assert.equal(pidCheck("java -cp /a.jar:/b.jar com.foo.App\n", "java -cp … com.foo.App"), "same");
+  const long = `node ${"x".repeat(600)}`;
+  assert.equal(pidCheck(long, `${long.slice(0, 200)} … ${long.slice(-300)}`), "same");
 });
 
 test("killNote: EPERM and ESRCH say what to do, anything else kill's own words", () => {
   assert.match(killNote("kill: 123: Operation not permitted\n", 1, 123), /sudo kill 123/);
   assert.equal(killNote("kill: 123: No such process", 1, 123), "Déjà arrêté.");
   assert.equal(killNote("", 2, 123), "kill 123 : code 2");
+});
+
+test("processName: what an interpreter runs, else the command", () => {
+  assert.equal(processName({ command: "java", args: "/usr/bin/java -Xmx1g -jar /w/build/libs/arthur-1.2.jar" }), "arthur-1.2");
+  assert.equal(processName({ command: "java", args: "/jdk/bin/java -cp /a.jar:/b.jar -Dx=y com.vidal.arthur.Application --port 4000" }), "arthur.Application");
+  assert.equal(processName({ command: "java", args: "java -cp x.jar org.example.ExploradoraServer" }), "ExploradoraServer");
+  assert.equal(processName({ command: "java", args: "/jdk/bin/java -Dk=org.Foo -cp /a/b.jar:/c/d … /x/jettison-1.0.1.jar com.vidal.gradle.tomcat.RunTomcat" }), "RunTomcat");
+  assert.equal(processName({ command: "node", args: "node /w/node_modules/.bin/vite --port 5173" }), "vite");
+  assert.equal(processName({ command: "node", args: "node /w/node_modules/@angular/cli/bin/ng serve" }), "@angular/cli");
+  assert.equal(processName({ command: "node", args: "node server.mjs" }), "server");
+  assert.equal(processName({ command: "Python", args: "/usr/bin/python3 -m http.server 8000" }), "http.server");
+  assert.equal(processName({ command: "codebase-m", args: "/opt/bin/codebase-memory-mcp serve" }), "codebase-m");
+  assert.equal(processName({ command: "java", args: undefined }), "java");
 });

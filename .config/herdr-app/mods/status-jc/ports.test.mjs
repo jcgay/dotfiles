@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/ports.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS, settle, SILENT_MS } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS, settle, SILENT_MS, underShells, spaceByCwd } from "./ports.js";
 
 test("listeners dedupe IPv4/IPv6 and drop ephemeral ports", () => {
   const m = parseListeners("p10\nf5\nn*:8108\nf6\nn[::1]:8108\np11\nf3\nn127.0.0.1:52698\n");
@@ -107,4 +107,17 @@ test("logOf: the launching terminal, else the file it writes to, else its Gradle
   assert.equal(logOf(13, ctx), null); // /dev/null
   assert.equal(logOf(14, ctx), null); // a tty no Herdr terminal owns
   assert.equal(logOf(99, ctx), null);
+});
+
+test("underShells: every process below a Herdr shell, not the shell nor the rest", () => {
+  const parents = new Map([[10, 1], [20, 10], [30, 20], [40, 1]]);
+  assert.deepEqual(underShells(parents, new Map([[10, "s1"]])).sort(), [20, 30]);
+});
+
+test("spaceByCwd: the space of a terminal process in the server's folder, else null", () => {
+  const parents = new Map([[10, 1], [20, 10], [40, 1]]);
+  const shells = new Map([[10, "qa"]]);
+  const cwds = new Map([[20, "/w/app-candidate"]]);
+  assert.equal(spaceByCwd("/w/app-candidate", { parents, shells, cwds }), "qa");
+  assert.equal(spaceByCwd("/w/other", { parents, shells, cwds }), null);
 });

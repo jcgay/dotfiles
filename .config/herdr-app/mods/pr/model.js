@@ -314,12 +314,20 @@ export function processRows(ports, spaces) {
 // (a debugger, an MCP server: nothing for a browser, as a silent port is no link).
 export const mainPort = (row) => (row.ports.find((p) => p.state === "up") ?? row.ports.find((p) => p.state === "starting"))?.port ?? null;
 
-// Before a kill: is the pid still the process the list showed? `ps -o args= -p <pid>` against the row's command
-// line, both from ps. "gone" (nothing printed), "other" (the pid was reused), else "same"; "same" without args to compare.
+// status-jc's clip() of a command line, as it publishes args (a JVM's classpath dropped, a long line cut): a copy, a
+// mod cannot import another's files.
+export const clip = (args) => {
+  const short = args.replace(/(\s-(?:cp|classpath|-class-path)\s)\S+/, "$1…");
+  return short.length > 500 ? `${short.slice(0, 200)} … ${short.slice(-300)}` : short;
+};
+
+// Before a kill: is the pid still the process the list showed? `ps -o args= -p <pid>`, clipped as status-jc does,
+// against the row's command line. "gone" (nothing printed), "other" (the pid was reused), else "same"; "same" without
+// args to compare.
 export function pidCheck(psOut, args) {
   const now = psOut.trim();
   if (!now) return "gone";
-  return !args || now === args ? "same" : "other";
+  return !args || clip(now) === args ? "same" : "other";
 }
 
 // A refused kill, said for what to do next: another user's process (EPERM), already gone (ESRCH), else kill's own words.
@@ -338,6 +346,41 @@ export function stopState(at, now) {
   return now - at < STUCK_MS ? "stopping" : "stuck";
 }
 
+// What a process row is called: an interpreter's name says nothing (three « java » in one space), so what
+// it runs: a jar, a JVM's main class (with its package's last part when the class is a generic Application),
+// a node package or script, a python module or script. Else the command lsof gave.
+const GENERIC = new Set(["Application", "App", "Main", "Server", "Launcher"]);
+// A JVM's main class: a dotted name whose last part is capitalized; status-jc keeps the end of a long command line for it.
+const CLASS = /^([a-z_$][\w$]*\.)+[A-Z][\w$]*$/;
+export function processName({ command, args }) {
+  const words = (args ?? "").split(/\s+/).filter(Boolean);
+  const exe = (words[0] ?? "").split("/").pop();
+  const base = (path) => path.split("/").pop();
+  if (exe === "java") {
+    const jar = words.indexOf("-jar");
+    if (jar > 0 && words[jar + 1]) return base(words[jar + 1]).replace(/\.jar$/, "");
+    const main = words.find((w) => CLASS.test(w));
+    if (main) {
+      const parts = main.split(".");
+      const simple = parts.pop();
+      return GENERIC.has(simple) ? `${parts.pop()}.${simple}` : simple;
+    }
+  }
+  if (/^(node|bun|deno)$/.test(exe)) {
+    const script = words.slice(1).find((w) => !w.startsWith("-"));
+    const pkg = script?.match(/node_modules\/(?:\.bin\/)?((?:@[^/]+\/)?[^/]+)/)?.[1];
+    if (pkg) return pkg;
+    if (script) return base(script).replace(/\.(c|m)?js$/, "");
+  }
+  if (/^python[\d.]*$/.test(exe)) {
+    const m = words.indexOf("-m");
+    if (m > 0 && words[m + 1]) return words[m + 1];
+    const script = words.slice(1).find((w) => !w.startsWith("-"));
+    if (script) return base(script);
+  }
+  return command;
+}
+
 // A process row's tooltip: its command line (cut at 200 characters, a JVM's classpath runs on) and its folder.
 export function processTip({ args, cwd }, home) {
   const line = args && args.length > 200 ? `${args.slice(0, 199)}…` : args ?? "";
@@ -347,6 +390,6 @@ export function processTip({ args, cwd }, home) {
 
 // The ports panel's filter (/): every typed word in « :port… space process folder », case aside.
 export function portMatches(row, query) {
-  const text = `${row.ports.map((p) => `:${p.port}`).join(" ")} ${row.spaceName ?? "hors space"} ${row.command ?? ""} ${row.cwd ?? ""}`.toLowerCase();
+  const text = `${row.ports.map((p) => `:${p.port}`).join(" ")} ${row.spaceName ?? "hors space"} ${row.command ?? ""} ${processName(row)} ${row.cwd ?? ""}`.toLowerCase();
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
 }
