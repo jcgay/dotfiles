@@ -27,7 +27,7 @@ export class Ports {
     this.scroll = ScrollHandle.new();
     this.query = InputState.new({ placeholder: "Filtrer (/) : port, space, process" });
     this.queryFocused = false;
-    this.query.on("change", (_e, cx) => { this.sel = null; this.scroll.scroll_to_item(0); cx.notify(); });
+    this.query.on("change", (_e, cx) => { this.sel = null; this.selIndex = 0; this.scroll.scroll_to_item(0); cx.notify(); });
     this.query.on("focus", (_e, cx) => { this.queryFocused = true; cx.notify(); });
     this.query.on("blur", (_e, cx) => { this.queryFocused = false; cx.notify(); });
     // Enter in the field opens the first match, as Enter on the watch's filter does.
@@ -99,13 +99,18 @@ export class Ports {
     const running = new Set((published ?? []).map((p) => String(p.pid)));
     for (const [id, s] of Object.entries(this.stopping)) if (!live.has(id) && !running.has(id)) { this.flash = { text: `${s.label} arrêté`, at: now }; cx.timer.after(FLASH_MS + 50, (cx) => cx.notify()); }
     for (const map of [this.confirms, this.notes, this.stopping]) for (const id of Object.keys(map)) if (!live.has(id)) delete map[id];
-    if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = null;
+    // The picked row gone (stopped): the one now at its place, so x x goes on down the list.
+    if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = rows[Math.min(this.selIndex ?? 0, rows.length - 1)]?.id ?? null;
 
     // ⌘⇧K opened the panel (tabs-jc stamps shared("ports-focus")): take the keys, once per stamp and only while fresh.
     const asked = shared("ports-focus") ?? null;
     if (shown && asked !== this.focusAsked) {
       this.focusAsked = asked;
-      if (asked && now - asked < 3000) { this.byKeys = true; cx.timer.after(30, () => this.handle.focus()); }
+      // With the first row picked: Enter, g, l and x act at once.
+      if (asked && now - asked < 3000) {
+        this.byKeys = true;
+        cx.timer.after(30, (cx) => { this.handle.focus(); if (!this.sel) this.pick(this.shownRows ?? [], null, 1); cx.notify(); });
+      }
     }
     const keyboard = shown && (this.handle.is_focused() || this.queryFocused);
     if (!keyboard) this.byKeys = false;
@@ -153,15 +158,18 @@ export class Ports {
           .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
           .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); }))
         .text_color(armed || stop === "stuck" ? t.blocked : t.dim)
-        .child(svg("mods/pane/close.svg").size(12));
+        .child(svg("mods/pane/close.svg").size(13));
       const processText = stop === "stopping" ? "arrêt…" : armed ? (stop === "stuck" ? "Forcer (kill -9) ?" : "Confirmer ?") : r.command;
       const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
       const logsButton = h_flex().id(`ports-logs-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
         .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
         .tooltip(logsTip).accessibility_label(logsTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.logs(r); cx.notify(); })
-        .child(svg("mods/workspace-chrome/file-text.svg").size(12));
-      return v_flex().gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
+        .child(svg("mods/workspace-chrome/file-text.svg").size(13));
+      // A click on the row picks it (the keys then act on it); hover answers the pointer, as the CI view's rows.
+      return v_flex().id(`ports-row-${r.id}`).gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
+        .when(r.id !== this.sel, (e) => e.hover((s) => s.bg(t.hover)))
+        .on_click((_e, cx) => { this.sel = r.id; this.selIndex = rows.findIndex((x) => x.id === r.id); cx.notify(); })
         .child(h_flex().gap(8).items_center()
           .child(h_flex().flex_1().min_w(0).gap(12).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
           // At most 140px: a long name (codebase-memory-mcp) never squeezes the ports; the tooltip has it whole.
@@ -222,6 +230,9 @@ export class Ports {
       else if (k === "g" && r?.spaceId) this.go(r);
       else if (k === "l" && r?.log) this.logs(r);
       else if (k === "x" && r) this.stopPress(cx, r);
+      // Escape undoes the nearest thing first: an armed stop, then the filter, then the keys go back to the terminal.
+      else if (k === "escape" && r && now - (this.confirms[r.id] ?? 0) < CONFIRM_MS) delete this.confirms[r.id];
+      else if (k === "escape" && this.query.value()) this.query.set_value("");
       else if (k === "escape") this.backToTerminal();
       else return;
       cx.stop_propagation(); cx.notify();
@@ -272,6 +283,7 @@ export class Ports {
   pick(rows, from, delta) {
     this.sel = moveSel(rows.map((r) => r.id), from, delta);
     const i = rows.findIndex((r) => r.id === this.sel);
+    this.selIndex = Math.max(i, 0);
     // The body's children are the rows with a header before each group: count the headers up to this row.
     const headers = rows.slice(0, i + 1).filter((r, j) => j === 0 || rows[j - 1].spaceId !== r.spaceId).length;
     if (i >= 0) this.scroll.scroll_to_item(i + headers);
