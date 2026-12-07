@@ -298,7 +298,7 @@ export const jiraSearch = (url, keys) => `${url.replace(/\/+$/, "")}/issues/?jql
 export function portRows(ports, spaces) {
   const names = new Map(spaces.map((s) => [s.id, s.name]));
   return (ports ?? []).filter((p) => names.has(p.space))
-    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, args: p.args, cwd: p.cwd, state: p.state }))
+    .map((p) => ({ id: `${p.pid}:${p.port}`, pid: p.pid, port: p.port, spaceId: p.space, spaceName: names.get(p.space), command: p.command, args: p.args, cwd: p.cwd, log: p.log ?? null, state: p.state }))
     .sort((a, b) => a.port - b.port || a.pid - b.pid);
 }
 

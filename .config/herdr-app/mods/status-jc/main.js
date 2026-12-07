@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan } from "./ports.js";
 import { round } from "./watcher.js";
 import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
@@ -203,16 +203,24 @@ export default class WorkspaceStatus extends View {
         // The same listeners as last round: their parents and folders have not moved.
         const pids = new Set(byPid.keys());
         if (!stillMapped(pids, this.mapped, Date.now())) {
-          const [ps, cwd] = await Promise.all([
+          const list = [...pids].join(",");
+          const [ps, cwd, std] = await Promise.all([
             exec("ps", ["-axo", "pid=,ppid=,args="], { timeout: 4000 }),
-            exec("lsof", ["-a", "-d", "cwd", "-Fn", "-p", [...pids].join(",")], { timeout: 4000 }),
+            exec("lsof", ["-a", "-d", "cwd", "-Fn", "-p", list], { timeout: 4000 }),
+            exec("lsof", ["-a", "-d", "1", "-Ftn", "-p", list], { timeout: 4000 }),
           ]);
           // Only the listeners' command lines are kept: a JVM's runs to kilobytes.
           const args = parseArgs(ps.stdout);
-          this.mapped = { at: Date.now(), pids, parents: parseParents(ps.stdout), args: new Map([...pids].map((p) => [p, args.get(p)])), cwds: parseCwds(cwd.stdout) };
+          const parents = parseParents(ps.stdout);
+          // The Gradle daemons that forked a listener: their log holds its console (the ports panel's Logs).
+          const daemons = [...new Set([...pids].map((p) => parents.get(p)).filter((pp) => args.get(pp)?.includes("GradleDaemon")))];
+          const held = daemons.length ? await exec("lsof", ["-a", "-Fn", "-p", daemons.join(",")], { timeout: 4000 }) : { stdout: "" };
+          this.mapped = { at: Date.now(), pids, parents, args: new Map([...pids].map((p) => [p, args.get(p)])), cwds: parseCwds(cwd.stdout), stdouts: parseStdouts(std.stdout), daemonLogs: parseDaemonLogs(held.stdout) };
         }
         const shells = new Map();
-        for (const t of terminals()) if (t.pid && t.labels?.["herdr.space"]) shells.set(t.pid, t.labels["herdr.space"]);
+        const shellTerminals = new Map();
+        for (const t of terminals()) if (t.pid && t.labels?.["herdr.space"]) { shells.set(t.pid, t.labels["herdr.space"]); shellTerminals.set(t.pid, t.address); }
+        const logCtx = { parents: this.mapped.parents, stdouts: this.mapped.stdouts, daemonLogs: this.mapped.daemonLogs, terminals: shellTerminals };
         const roots = [];
         for (const s of spaces()) {
           if (s.machine) continue; // lsof only sees this computer
@@ -223,7 +231,7 @@ export default class WorkspaceStatus extends View {
         const found = [];
         for (const [pid, ports] of byPid) {
           const space = spaceOf(pid, ctx);
-          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd: this.mapped.cwds.get(pid) ?? "" });
+          if (space) for (const port of ports) found.push({ pid, port, space, command: commands.get(pid) ?? "", args: (this.mapped.args.get(pid) ?? "").slice(0, 400), cwd: this.mapped.cwds.get(pid) ?? "", log: logOf(pid, logCtx) });
         }
         found.sort((a, b) => a.port - b.port);
         const servers = dropWorkers(found, this.mapped.parents);
@@ -240,7 +248,7 @@ export default class WorkspaceStatus extends View {
         this.portsError = String(e?.message ?? e);
       } finally {
         // The ports panel (pr, view "ports") reads them; setShared re-renders every mod, so only on a change.
-        const list = this.ports.map(({ pid, port, space, command, args, cwd, state }) => ({ pid, port, space, command, args, cwd, state }));
+        const list = this.ports.map(({ pid, port, space, command, args, cwd, log, state }) => ({ pid, port, space, command, args, cwd, log, state }));
         const text = JSON.stringify(list);
         if (text !== this.published) { this.published = text; setShared("ports", list); }
         if ((this.portsError ?? null) !== (this.publishedError ?? null)) { this.publishedError = this.portsError ?? null; setShared("ports-error", this.publishedError); }

@@ -27,7 +27,8 @@ Les ports sont relus toutes les 5 s, et tout de suite quand tu changes de space 
 3. Le space d'un listener : le premier terminal Herdr parmi ses ancêtres (`npm run dev` lancé dans un tab). Sinon, le space dont un pane a pour dossier le plus profond qui contient son dossier courant (un JVM lancé par le démon Gradle n'est pas un descendant, mais tourne dans le worktree). Les spaces distants et les panes ouverts sur `~` ne comptent pas. Un process dont le parent écoute sur le même port (workers de nginx, gunicorn, cluster node) est écarté : une ligne et un `curl` par serveur, et Arrêter vise le maître.
 4. Les ports de tous les spaces (le panneau Ports les liste tous) sont interrogés par `curl -m 2 http://127.0.0.1:<port>/` : un port inconnu ou pas encore `up` à chaque tour, un port `up` toutes les 30 s.
 5. `up` si le code HTTP est entre 1 et 499, ou si curl sort en 52/56 (réponse vide ou coupée : une base de données, pas du HTTP, mais le port est ouvert). Tout le reste (500+, refus, timeout) : `starting`.
-6. La liste de tous les spaces est publiée dans `shared("ports")` (`{ pid, port, space, command, args, cwd, state }`, triée par port), seulement quand elle change : `setShared` redessine tous les mods. Un tour qui échoue (`lsof` qui dépasse 4 s, un `ps` en erreur) laisse la dernière liste et publie son erreur dans `shared("ports-error")` (`null` au tour réussi suivant). La vue `ports` du mod `pr` lit les deux.
+6. Où part la console de chaque listener, pour le bouton Logs du panneau : sa sortie standard (`lsof -a -d 1 -Ftn`) sur un tty donne le terminal Herdr parmi ses ancêtres (`{ terminal }`) ; sur un fichier, ce fichier (`{ file }`) ; sinon, si son parent est un démon Gradle (`GradleDaemon` dans sa ligne de commande : `bootRun`, `runTomcat`), le journal du démon, `~/.gradle/daemon/<version>/daemon-<pid>.out.log`, que le démon garde ouvert (`{ file }`) ; sinon `null`. Relu avec `ps` et les dossiers, seulement quand les listeners changent.
+7. La liste de tous les spaces est publiée dans `shared("ports")` (`{ pid, port, space, command, args, cwd, log, state }`, triée par port), seulement quand elle change : `setShared` redessine tous les mods. Un tour qui échoue (`lsof` qui dépasse 4 s, un `ps` en erreur) laisse la dernière liste et publie son erreur dans `shared("ports-error")` (`null` au tour réussi suivant). La vue `ports` du mod `pr` lit les deux.
 
 ## Surveillance des PR
 
@@ -217,7 +218,7 @@ Chaque tour de surveillance et chaque merge armé ajoutent leurs lignes à `~/Li
 |---|---|
 | `mod.json` | Origine du clone (`workspace-status` 0.1.15). |
 | `main.js` | La vue : barre d'état, minuteurs des ports et de l'usage Claude (5 s), de la surveillance (60 s puis 2 min, et la demande de tour relevée toutes les 5 s), du merge armé (1 min), des ouvertures et des squashs (5 s), écriture du registre. |
-| `ports.js` | Fonctions pures des ports : lecture de lsof et ps, space d'un listener, santé, quoi interroger. |
+| `ports.js` | Fonctions pures des ports : lecture de lsof et ps, space d'un listener, où part sa console, santé, quoi interroger. |
 | `watch.js` | Fonctions pures de la surveillance : signaux d'une PR, `decide`, prompts, lecture de git. Sans import Herdr. |
 | `pipeline.js` | Fonctions pures de la bande d'étapes : cases, mesures de durée, médiane, estimation, worktree de ⌨. Sans import Herdr. |
 | `watcher.js` | Un tour : bail, appels gh et git, clone local, worktree `-watch`, ouverture des onglets. |

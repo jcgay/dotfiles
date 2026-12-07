@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/ports.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListeners, parseCommands, dropWorkers, parseArgs, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
+import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, REMAP_MS, RECHECK_MS } from "./ports.js";
 
 test("listeners dedupe IPv4/IPv6 and drop ephemeral ports", () => {
   const m = parseListeners("p10\nf5\nn*:8108\nf6\nn[::1]:8108\np11\nf3\nn127.0.0.1:52698\n");
@@ -66,4 +66,29 @@ test("parseArgs keeps each process's command line, and parseParents still reads 
   assert.equal(parseArgs(out).get(10), "/usr/bin/java -jar build/libs/api.jar --server.port=8080");
   assert.equal(parseArgs(out).get(11), "node  server.js");
   assert.equal(parseParents(out).get(11), 10);
+});
+
+test("parseStdouts reads each process's standard output, parseDaemonLogs each Gradle daemon's own log", () => {
+  const std = parseStdouts("p10\nf1\ntCHR\nn/dev/ttys019\np11\nf1\ntREG\nn/tmp/app.log\np12\nf1\ntPIPE\nn->0xabc\n");
+  assert.deepEqual(std.get(10), { type: "CHR", name: "/dev/ttys019" });
+  assert.deepEqual(std.get(11), { type: "REG", name: "/tmp/app.log" });
+  assert.equal(std.get(12).type, "PIPE");
+  const logs = parseDaemonLogs("p25\nn/Users/me/.gradle/daemon/9.9.2/daemon-24.out.log\nn/Users/me/.gradle/daemon/9.9.2/daemon-25.out.log\np26\nn/x.jar\n");
+  assert.equal(logs.get(25), "/Users/me/.gradle/daemon/9.9.2/daemon-25.out.log");
+  assert.equal(logs.has(26), false);
+});
+
+test("logOf: the launching terminal, else the file it writes to, else its Gradle daemon's log", () => {
+  const parents = new Map([[10, 9], [9, 8], [11, 1], [12, 25], [13, 1], [14, 3]]);
+  const stdouts = new Map([
+    [10, { type: "CHR", name: "/dev/ttys019" }], [11, { type: "REG", name: "/tmp/app.log" }],
+    [12, { type: "PIPE", name: "->0xabc" }], [13, { type: "CHR", name: "/dev/null" }], [14, { type: "CHR", name: "/dev/ttys004" }],
+  ]);
+  const ctx = { parents, stdouts, daemonLogs: new Map([[25, "/g/daemon-25.out.log"]]), terminals: new Map([[8, "t1fx"]]) };
+  assert.deepEqual(logOf(10, ctx), { terminal: "t1fx" });
+  assert.deepEqual(logOf(11, ctx), { file: "/tmp/app.log" });
+  assert.deepEqual(logOf(12, ctx), { file: "/g/daemon-25.out.log" });
+  assert.equal(logOf(13, ctx), null); // /dev/null
+  assert.equal(logOf(14, ctx), null); // a tty no Herdr terminal owns
+  assert.equal(logOf(99, ctx), null);
 });

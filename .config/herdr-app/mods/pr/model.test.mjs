@@ -348,3 +348,9 @@ test("portMatches: every typed word in the port, space or process", () => {
   assert.equal(portMatches(row, "merlin java"), true);
   assert.equal(portMatches(row, "merlin node"), false);
 });
+
+test("portRows keeps where each port's console goes, for the Logs action", () => {
+  const rows = portRows([{ pid: 1, port: 8088, space: "s1", command: "java", state: "up", log: { file: "/g/daemon-9.out.log" } },
+    { pid: 2, port: 3000, space: "s1", command: "node", state: "up", log: null }], [{ id: "s1", name: "arthur" }]);
+  assert.deepEqual(rows.map((r) => r.log), [null, { file: "/g/daemon-9.out.log" }]);
+});

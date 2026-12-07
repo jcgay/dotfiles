@@ -1,5 +1,5 @@
 // The ports panel (view "ports"): every local space's listening ports, from status-jc's shared("ports").
-// Runs no lsof or curl: setShared re-renders it when status-jc publishes a change. Only open and kill.
+// Runs no lsof or curl: setShared re-renders it when status-jc publishes a change. Only open and kill, and Logs.
 // Keyboard as the watch list: ⌘⇧K (tabs-jc stamps shared("ports-focus")) or a click gives it the keys.
 // Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
 import { div, svg } from "gpui-kit";
@@ -28,6 +28,12 @@ export class Ports {
 
   open(r) { exec("open", [`http://localhost:${r.port}/`]); }
   go(r) { run("space.select", { id: r.spaceId }); }
+  // Its console: the terminal that started it, peeked over the tab; else a new tab following the file it writes to
+  // (its own log, or its Gradle daemon's, which also holds the builds run before it: the last 200 lines only).
+  logs(r) {
+    if (r.log?.terminal) run("terminal.peek", { terminal: r.log.terminal });
+    else if (r.log?.file) run("terminal.open", { argv: ["tail", "-n", "200", "-F", r.log.file], name: `logs :${r.port}` });
+  }
   // The ✕ or x: the first press arms « Confirmer ? », the second within CONFIRM_MS kills.
   stopPress(cx, r) {
     if (this.stopping[r.id] && stopState(this.stopping[r.id], Date.now()) === "stopping") return;
@@ -99,6 +105,12 @@ export class Ports {
         .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); })
         .child(armed ? "Confirmer ?" : svg("mods/pane/close.svg").size(12));
+      const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
+      const logsButton = h_flex().id(`ports-logs-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
+        .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(logsTip).accessibility_label(logsTip)
+        .on_click((_e, cx) => { cx.stop_propagation(); this.logs(r); cx.notify(); })
+        .child(svg("mods/workspace-chrome/file-text.svg").size(12));
       return v_flex().gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
         .child(h_flex().gap(8).items_center()
           // A fixed cell: :4000 and :5173 differ in width, and the dots and space names must line up.
@@ -110,11 +122,12 @@ export class Ports {
               .min_w(0).truncate().when(r.spaceId === here, (e) => e.font_semibold())))
           .child(div().id(`ports-process-${r.id}`).flex_none().text_size(11).text_color(t.dim)
             .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(r.command))
+          .when(Boolean(r.log), (e) => e.child(logsButton))
           .child(stopButton))
         .when(Boolean(note), (e) => e.child(div().pl(15).text_size(11).text_color(t.muted).child(note)));
     };
 
-    // ↑/↓ pick a row, Enter opens its port, g goes to its space, x stops it (twice), / filters, Escape gives the keys back.
+    // ↑/↓ pick a row, Enter opens its port, g goes to its space, l shows its logs, x stops it (twice), / filters, Escape gives the keys back.
     const onKey = (e, cx) => {
       const k = e.keystroke, r = rows.find((x) => x.id === this.sel);
       // Typing in the filter field: its own keys, except Escape (clears it, then back to the list) and ↓ (to the list).
@@ -128,6 +141,7 @@ export class Ports {
       else if (k === "/") this.query.focus();
       else if (k === "enter" && r) this.open(r);
       else if (k === "g" && r) this.go(r);
+      else if (k === "l" && r?.log) this.logs(r);
       else if (k === "x" && r) this.stopPress(cx, r);
       else if (k === "escape") this.backToTerminal();
       else return;
@@ -151,7 +165,7 @@ export class Ports {
       : `Aucun port ne correspond à « ${query} ».`;
     // Only while it holds the keys: the panel otherwise stays a plain list.
     const keysHint = div().px(14).pb(10).flex_none().text_size(11).text_color(t.dim)
-      .child("↑↓ choisir · Entrée ouvrir · g aller au space · x x arrêter · / filtrer · Échap terminal");
+      .child("↑↓ choisir · Entrée ouvrir · g aller au space · l logs · x x arrêter · / filtrer · Échap terminal");
     // The accent border says the list holds the keyboard, as the watch's.
     return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1()
       .border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)

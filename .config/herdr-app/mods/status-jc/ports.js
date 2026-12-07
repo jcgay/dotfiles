@@ -57,6 +57,46 @@ export function parseCwds(out) {
   return cwds;
 }
 
+// `lsof -a -d 1 -Ftn -p ...` → Map pid → { type, name } of its standard output (CHR /dev/ttys019, REG a file, PIPE).
+export function parseStdouts(out) {
+  const stdouts = new Map();
+  let pid = null, type = null;
+  for (const line of out.split("\n")) {
+    if (line[0] === "p") pid = Number(line.slice(1));
+    else if (line[0] === "t") type = line.slice(1);
+    else if (line[0] === "n" && pid) stdouts.set(pid, { type, name: line.slice(1) });
+  }
+  return stdouts;
+}
+
+// `lsof -Fn -p <daemons>` → Map pid → the Gradle daemon's own log, daemon-<pid>.out.log: it holds the
+// console of the JVMs it forks (bootRun, runTomcat), whose output only reaches it through a pipe.
+export function parseDaemonLogs(out) {
+  const logs = new Map();
+  let pid = null;
+  for (const line of out.split("\n")) {
+    if (line[0] === "p") pid = Number(line.slice(1));
+    else if (line[0] === "n" && pid && line.endsWith(`/daemon-${pid}.out.log`)) logs.set(pid, line.slice(1));
+  }
+  return logs;
+}
+
+// Where a listener's console goes: { terminal } (a Herdr terminal among its ancestors, its output on a tty),
+// { file } (redirected to a file, or its Gradle daemon's log), else null.
+// terminals: Map shell pid → terminal address.
+export function logOf(pid, { parents, stdouts, daemonLogs, terminals }) {
+  const out = stdouts.get(pid);
+  if (out?.type === "CHR" && out.name.startsWith("/dev/tty")) {
+    for (let p = pid, hops = 0; p > 1 && hops < 64; p = parents.get(p), hops++) {
+      if (terminals.has(p)) return { terminal: terminals.get(p) };
+    }
+    return null;
+  }
+  if (out?.type === "REG") return { file: out.name };
+  const daemon = daemonLogs.get(parents.get(pid));
+  return daemon ? { file: daemon } : null;
+}
+
 // The space a listener belongs to: a terminal among its ancestors (npm run dev), else the
 // space whose folder holds its working folder, deepest first (a JVM forked by the Gradle
 // daemon is no descendant, but runs in the worktree). shells: Map pid → space id;

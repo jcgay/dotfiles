@@ -50,6 +50,20 @@ Hors sujet : les ports Docker publiés, les spaces distants.
 
 **Docs** : `README.md` de `status-jc`, de `pr`, de `herdr-app`, et `~/.config/CLAUDE.md`.
 
+## Ajout : les logs d'un port
+
+Une icône par ligne (et `l`) montre la console du serveur, que `status-jc` situe d'après sa sortie
+standard (`lsof -d 1`) :
+
+- un tty : le terminal Herdr parmi ses ancêtres, ouvert en aperçu (`terminal.peek`) ;
+- un fichier : un onglet `tail -n 200 -F` dessus ;
+- un tuyau vers un démon Gradle (son parent, `GradleDaemon`) : le même onglet sur
+  `~/.gradle/daemon/<version>/daemon-<pid>.out.log`, que le démon tient ouvert et où il recopie la
+  console des JVM qu'il lance (vérifié sur arthur, `runTomcat`). Il contient aussi les builds
+  d'avant, d'où les 200 dernières lignes.
+
+Sinon (`/dev/null`, IntelliJ, `--no-daemon`), pas d'icône.
+
 ## Laissé au builder
 
 Le libellé exact du bouton et l'icône SVG.
