@@ -72,7 +72,6 @@ mkdir "$T/docker/sub"; t subdir "$T/docker/sub" "--settings"$'\n'"$D"
 
 PATH=$(dirname "$W"):/usr/bin:/bin "$W" --wrapper-defaults | jq -e '
   .enabledPlugins["docker-skills@docker"] == false
-  and .skillOverrides.archify == "user-invocable-only"
   and .skillOverrides["design-taste-frontend"] == "user-invocable-only"
   and (.enabledPlugins | has("merlin@vidal") | not)
   and (.skillOverrides | has("playwright-cli") | not)' >/dev/null \

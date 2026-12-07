@@ -16,8 +16,7 @@ PLUGINS_jenkins="jk@avivsinai-marketplace"
 PLUGINS_sonar="sonarqube@claude-plugins-official"
 PLUGINS_front="frontend-design@claude-plugins-official impeccable@impeccable"
 SKILLS_front="design-taste-frontend modern-web-guidance web-design-guidelines"
-SKILLS_never="archify"
-RULES="docker gradle jenkins sonar front never"
+RULES="docker gradle jenkins sonar front"
 
 # Prints {"enabledPlugins":{...},"skillOverrides":{...}} for the given rules,
 # with plugins set to $1 and skills to $2, in rule order; empty objects dropped.
