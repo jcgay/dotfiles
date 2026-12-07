@@ -7,20 +7,24 @@ avant le reset, pour me demander à temps ce dont j'aurai vraiment besoin jusque
 
 ## Ce qui change
 
-`status-jc` affiche, après `5 h N % jusqu'à HH:MM`, la projection linéaire
-depuis le début de la fenêtre : `→ ~N %` (l'usage attendu au reset, orange à
-partir de 90 %), ou un avertissement rouge `plein ~HH:MM` (couleur
-`t.blocked`) quand elle atteint 100 % avant le reset.
+`status-jc` affiche la fenêtre de 5 h de gauche à droite : où elle en est, où
+le rythme depuis son début mène et quand, `5 h 13 % → ~16 % à 15:40` (la
+projection orange à partir de 90 %). Quand ce rythme atteint 100 % avant le
+reset : `5 h 62 % plein ~15:40` en rouge (`t.blocked`), sans l'heure du reset,
+pour n'avoir qu'une heure dans la barre. Pendant les 30 premières minutes et
+une fois pleine : `5 h 4 % jusqu'à 19:48`. L'infobulle redit tout en toutes
+lettres, avec ce que la barre omet (reset, « projection après 30 min »).
 
 - Début de fenêtre : `resets_at - 5 h`. Écoulé : `now - début`.
 - Heure du plein : `début + écoulé × 100 / pct`. On l'affiche seulement si elle
   tombe avant `resets_at`.
-- Rien avant 30 min écoulées (le rythme n'est pas encore fiable), ni à 0 %, ni à
-  100 % ou plus (le pourcentage est déjà rouge).
+- Rien avant 30 min écoulées sous 25 % (le rythme n'est pas encore fiable ; à
+  25 % il l'est assez pour prévenir), ni à 0 %, ni une fois affiché à 100 % (le
+  pourcentage est déjà rouge).
 - Le calcul prend `now` et pas l'heure de la dernière réponse : une pause fait
   vraiment baisser le rythme, donc la projection aussi.
 
-Une fonction pure dans `usage.js` (ex. `fullAt(window, now)` → epoch ou `null`),
+Une fonction pure dans `usage.js`, `pace(pct, resetS, now)` → `{ end, full }`,
 testée dans `usage.test.mjs`. `main.js` ajoute le libellé à la fenêtre 5 h. Il
 faut mettre à jour le `README.md` du mod et `.config/herdr-app/README.md`.
 
