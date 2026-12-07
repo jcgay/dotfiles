@@ -9,8 +9,19 @@ export function usageWindows(limits, now) {
     ? { name, pct: Math.round(w.used_percentage), reset: w.resets_at ?? null }
     : null;
   const five = win(limits?.five_hour, "5h");
-  if (five) five.full = fullAt(limits.five_hour.used_percentage, five.reset, now);
+  if (five) {
+    five.end = projectedAt(limits.five_hour.used_percentage, five.reset, now);
+    five.full = fullAt(limits.five_hour.used_percentage, five.reset, now);
+  }
   return [five, win(limits?.seven_day, "7j")].filter(Boolean);
+}
+
+// The 5 h window's usage at its reset at the pace since it opened (rounded %), or null
+// in its first 30 min, where the pace means little yet, and once it is full.
+export function projectedAt(pct, resetS, now) {
+  if (!resetS || pct >= 100) return null;
+  const elapsed = now / 1000 - (resetS - 5 * 3600);
+  return elapsed < 30 * 60 ? null : Math.round(pct * 5 * 3600 / elapsed);
 }
 
 // When the 5 h window hits 100 % at the pace since it opened (epoch s), or null when

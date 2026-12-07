@@ -7,9 +7,10 @@ avant le reset, pour me demander à temps ce dont j'aurai vraiment besoin jusque
 
 ## Ce qui change
 
-`status-jc` affiche, après `5 h N % jusqu'à HH:MM`, un avertissement rouge
-`plein ~HH:MM` (couleur `t.blocked`) quand la projection linéaire depuis le
-début de la fenêtre atteint 100 % avant le reset. Sinon, rien ne change.
+`status-jc` affiche, après `5 h N % jusqu'à HH:MM`, la projection linéaire
+depuis le début de la fenêtre : `→ ~N %` (l'usage attendu au reset, orange à
+partir de 90 %), ou un avertissement rouge `plein ~HH:MM` (couleur
+`t.blocked`) quand elle atteint 100 % avant le reset.
 
 - Début de fenêtre : `resets_at - 5 h`. Écoulé : `now - début`.
 - Heure du plein : `début + écoulé × 100 / pct`. On l'affiche seulement si elle
