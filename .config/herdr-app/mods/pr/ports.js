@@ -165,13 +165,13 @@ export class Ports {
         .child(h_flex().gap(8).items_center()
           .child(h_flex().flex_1().min_w(0).gap(12).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
           // At most 140px: a long name (codebase-memory-mcp) never squeezes the ports; the tooltip has it whole.
-          .child(div().id(`ports-process-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.dim)
+          .child(div().id(`ports-process-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.muted)
             .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(processText))
           // The logs slot is kept without logs: the process names end on one edge.
           .child(r.log ? logsButton : div().w(20).flex_none())
           .child(stopButton))
         // A stray has no space to name it: its folder says where it comes from.
-        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.dim).child(tilde(r.cwd, home()))))
+        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.muted).child(tilde(r.cwd, home()))))
         // A refused kill is an error; the stuck note explains.
         .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(note === failed ? t.blocked : t.muted).child(note)));
     };
@@ -190,7 +190,7 @@ export class Ports {
         : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
           .min_w(0).truncate().when(first.spaceId === here, (e) => e.font_semibold());
       const stopAll = group.length > 1 && h_flex().id(`ports-stopall-${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
-        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
+        .text_color(armed ? t.blocked : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
         .tooltip(armed ? "Cliquer encore pour arrêter ses process" : `Arrêter ses ${group.length} process`)
         .on_click((_e, cx) => { cx.stop_propagation(); this.stopAllPress(cx, key, group); cx.notify(); })
         .child(armed ? "Confirmer ?" : "Arrêter tout");
@@ -239,7 +239,7 @@ export class Ports {
         .on_click((_e, cx) => { cx.stop_propagation(); this.errorOpen = !this.errorOpen; cx.notify(); })
         .child(`liste figée${frozenFor ? ` · depuis ${frozenFor} min` : ""}`)))
       .when(!error && Boolean(flash), (e) => e.child(div().min_w(0).truncate().text_size(11).text_color(t.done).child(flash)))
-      .when(!error && !flash && all.length > 0, (e) => e.child(div().text_size(11).text_color(t.dim).child(count)));
+      .when(!error && !flash && all.length > 0, (e) => e.child(div().text_size(11).text_color(t.muted).child(count)));
     const errorNote = div().px(14).pt(8).text_size(11).text_color(t.blocked).child(`La liste est celle du dernier tour réussi. status-jc : ${error}`);
     // The panel's own mouse down takes the keyboard for the list (track_focus below): a click in the field stops there.
     const filterField = h_flex().id("ports-filter").gap(6).items_center().mx(14).mt(10).h(28).px(8).rounded(6).flex_none()
@@ -250,9 +250,10 @@ export class Ports {
     const empty = published === undefined ? "Lecture des ports…"
       : all.length === 0 ? "Aucun port ouvert dans les spaces de cet ordinateur (ports sous 32768)."
       : `Aucun port ne correspond à « ${query} ».`;
-    // Only while it holds the keys: the panel otherwise stays a plain list.
-    const keysHint = div().px(14).pb(10).flex_none().text_size(11).text_color(t.dim)
-      .child("↑↓ choisir · Entrée ouvrir · g aller au space · l logs · x x arrêter · / filtrer · Échap terminal");
+    // Only while it holds the keys, right under the last row where the eye is, on one line: the panel otherwise stays a plain list.
+    // Text at 11px reads in muted (5.4:1 on the background); dim (3.1:1) is kept for icons.
+    const keysHint = div().px(6).pt(10).text_size(11).text_color(t.muted).truncate()
+      .child("↑↓ choisir · ⏎ ouvrir · g space · l logs · x×2 arrêter · / filtrer · Échap");
     // The accent border says the list holds the keyboard, as the watch's.
     return v_flex().id("ports").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1()
       .border_color(keyboard ? t.accent : t.border).text_color(t.foreground).text_size(13)
@@ -264,8 +265,8 @@ export class Ports {
       .when(all.length > 5 || (this.byKeys && all.length > 0) || this.queryFocused || Boolean(query), (e) => e.child(filterField))
       // Frozen rows are no longer live: dimmed, not below readable (« liste figée » in red already says it).
       .child(v_flex().id("ports-body").when(Boolean(error), (e) => e.opacity(0.8)).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).pb(10).pt(2).gap(2).text_size(12)
-        .children(rows.length ? body : [div().px(6).pt(8).text_color(t.muted).child(empty)]))
-      .when(keyboard, (e) => e.child(keysHint));
+        .children(rows.length ? body : [div().px(6).pt(8).text_color(t.muted).child(empty)])
+        .when(keyboard && rows.length > 0, (e) => e.child(keysHint)));
   }
 
   pick(rows, from, delta) {
