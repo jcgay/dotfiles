@@ -4,7 +4,7 @@
 // Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { exec, run, spaces, shared, home, focused } from "herdr";
+import { exec, run, spaces, shared, home, focused, settings } from "herdr";
 import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel } from "./model.js";
 
 // A space's mark as the sidebar draws it (spaces-jc's MARK, copied: a mod cannot import another's files).
@@ -23,6 +23,7 @@ export class Ports {
     this.flash = null; // { text, at }: the last stop that went through, said in the header
     this.error = null; this.errorSince = null; this.errorOpen = false; // « liste figée »: since when, its reason unfolded
     this.handle = cx.focus_handle(); this.sel = null; this.focusAsked = null;
+    this.byKeys = false; // the list took the keys from ⌘⇧K, not from a click: only then the filter field shows unasked
     this.scroll = ScrollHandle.new();
     this.query = InputState.new({ placeholder: "Filtrer (/) : port, space, process" });
     this.queryFocused = false;
@@ -104,9 +105,10 @@ export class Ports {
     const asked = shared("ports-focus") ?? null;
     if (shown && asked !== this.focusAsked) {
       this.focusAsked = asked;
-      if (asked && now - asked < 3000) cx.timer.after(30, () => this.handle.focus());
+      if (asked && now - asked < 3000) { this.byKeys = true; cx.timer.after(30, () => this.handle.focus()); }
     }
     const keyboard = shown && (this.handle.is_focused() || this.queryFocused);
+    if (!keyboard) this.byKeys = false;
     // Closed while it held the keys: give them back to the terminal, as Escape does.
     if (!shown && (this.handle.is_focused() || this.queryFocused)) {
       this.sel = null; this.queryFocused = false;
@@ -123,33 +125,36 @@ export class Ports {
     const link = (id, text, tip, onClick) => div().id(id).cursor_pointer().hover((s) => s.text_color(t.accent).underline())
       .role("link").tooltip(tip).accessibility_label(`${tip} : ${text}`).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(text);
     // A port and its dot; a silent one is no link (nothing to open in a browser).
+    const mono = settings().font_family ?? "JetBrains Mono";
     const portCell = (r, p, stopping) => {
       const state = stopping ? "stopping" : p.state;
       return h_flex().gap(5).items_center().flex_none()
         .child(dot(`ports-state-${r.id}-${p.port}`, state))
-        .child(p.state === "silent" ? div().text_color(t.muted).child(`:${p.port}`)
-          : link(`ports-open-${r.id}-${p.port}`, `:${p.port}`, "Ouvrir dans le navigateur", () => this.open(p.port)));
+        // The terminal's font: a port is a number to read, and its digits line up from row to row.
+        .child((p.state === "silent" ? div().text_color(t.muted).child(`:${p.port}`)
+          : link(`ports-open-${r.id}-${p.port}`, `:${p.port}`, "Ouvrir dans le navigateur", () => this.open(p.port))).font_family(mono));
     };
 
     const row = (r) => {
       const armed = now - (this.confirms[r.id] ?? 0) < CONFIRM_MS;
       const stop = stopState(this.stopping[r.id]?.at, now);
       const failed = this.notes[r.id] && now - this.notes[r.id].at < NOTE_MS ? this.notes[r.id].text : null;
-      const note = stop === "stuck" ? `Toujours là après 10 s : SIGTERM ignoré. ${r.log ? "Ses logs (l) disent pourquoi ; " : ""}Forcer envoie SIGKILL, sans lui laisser fermer proprement.` : failed;
+      const note = stop === "stuck" ? `Toujours là après 10 s : SIGTERM ignoré. ${r.log ? "Ses logs (l) disent pourquoi ; " : ""}le ✕ rouge force l'arrêt (SIGKILL), sans le laisser fermer proprement.` : failed;
       // A ✕ at rest, as the CI panel's row icons: the word « Arrêter » on every row outweighed the ports.
       // Armed, it says « Confirmer ? » in full: the second click kills the process, so all its ports.
       const portsText = r.ports.map((p) => `:${p.port}`).join(" ");
       const stopTip = stop === "stuck" ? `Forcer l'arrêt de ${r.command || "le process"} (kill -9 ${r.pid})`
         : `Arrêter ${r.command || "le process"} (kill ${r.pid}) : ${r.ports.length > 1 ? `ses ports ${portsText}` : portsText}`;
-      const stopButton = stop === "stopping" ? div().flex_none().h(20).px(4).text_size(11).text_color(t.dim).child("arrêt…")
-        : h_flex().id(`ports-kill-${r.id}`).flex_none().h(20).items_center().justify_center().rounded(4).text_size(11)
-        .when(armed, (e) => e.px(4)).when(!armed, (e) => e.w(20))
-        .text_color(armed ? t.blocked : t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
-        .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
-        .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); })
-        // Stuck, the ✕ says what it now does: SIGKILL.
-        .when(stop === "stuck" && !armed, (e) => e.px(4).text_color(t.blocked))
-        .child(armed ? "Confirmer ?" : stop === "stuck" ? "Forcer" : svg("mods/pane/close.svg").size(12));
+      // A fixed 20px ✕ in every state, so nothing moves under the pointer between the two clicks: the words
+      // (« Confirmer ? », « arrêt… ») take the process name's place. Red once stuck: the next stop is SIGKILL.
+      const stopButton = h_flex().id(`ports-kill-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
+        .when(stop === "stopping", (e) => e.opacity(0))
+        .when(stop !== "stopping", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed || stop === "stuck" ? t.blocked : t.foreground))
+          .tooltip(armed ? "Cliquer encore pour arrêter" : stopTip).accessibility_label(armed ? "Confirmer l'arrêt" : stopTip)
+          .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); }))
+        .text_color(armed || stop === "stuck" ? t.blocked : t.dim)
+        .child(svg("mods/pane/close.svg").size(12));
+      const processText = stop === "stopping" ? "arrêt…" : armed ? (stop === "stuck" ? "Forcer (kill -9) ?" : "Confirmer ?") : r.command;
       const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
       const logsButton = h_flex().id(`ports-logs-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
         .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -159,12 +164,14 @@ export class Ports {
       return v_flex().gap(2).px(6).py(3).rounded(6).when(r.id === this.sel, (e) => e.bg(t.selected))
         .child(h_flex().gap(8).items_center()
           .child(h_flex().flex_1().min_w(0).gap(12).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
-          .child(div().id(`ports-process-${r.id}`).flex_none().text_size(11).text_color(t.dim)
-            .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(r.command))
-          .when(Boolean(r.log), (e) => e.child(logsButton))
+          // At most 140px: a long name (codebase-memory-mcp) never squeezes the ports; the tooltip has it whole.
+          .child(div().id(`ports-process-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.dim)
+            .when(Boolean(processTip(r, home())), (e) => e.tooltip(processTip(r, home()))).child(processText))
+          // The logs slot is kept without logs: the process names end on one edge.
+          .child(r.log ? logsButton : div().w(20).flex_none())
           .child(stopButton))
         // A stray has no space to name it: its folder says where it comes from.
-        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_size(11).text_color(t.dim).child(tilde(r.cwd, home()))))
+        .when(r.spaceId === null && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.dim).child(tilde(r.cwd, home()))))
         // A refused kill is an error; the stuck note explains.
         .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(note === failed ? t.blocked : t.muted).child(note)));
     };
@@ -209,7 +216,8 @@ export class Ports {
         cx.stop_propagation(); cx.notify(); return;
       }
       if (k === "up" || k === "down") this.pick(rows, this.sel, k === "up" ? -1 : 1);
-      else if (k === "/") this.query.focus();
+      // The field may not be drawn yet (keys from a click): draw it, then focus it once laid out.
+      else if (k === "/") { this.byKeys = true; cx.timer.after(30, () => this.query.focus()); }
       else if (k === "enter" && r) this.open(mainPort(r));
       else if (k === "g" && r?.spaceId) this.go(r);
       else if (k === "l" && r?.log) this.logs(r);
@@ -251,8 +259,9 @@ export class Ports {
       .track_focus(this.handle).on_key_down(onKey).on_mouse_down("left", () => this.handle.focus())
       .child(header)
       .when(Boolean(error) && this.errorOpen, (e) => e.child(errorNote))
-      // Five rows read at a glance: the field shows past that, or once the list has the keys (/ must reach it), or while it filters.
-      .when(all.length > 5 || (keyboard && all.length > 0) || Boolean(query), (e) => e.child(filterField))
+      // Five rows read at a glance: the field shows past that, when ⌘⇧K gave the list the keys, on / or while it filters.
+      // Never on a click: the field would push the rows down under the pointer between press and release.
+      .when(all.length > 5 || (this.byKeys && all.length > 0) || this.queryFocused || Boolean(query), (e) => e.child(filterField))
       // Frozen rows are no longer live: dimmed, not below readable (« liste figée » in red already says it).
       .child(v_flex().id("ports-body").when(Boolean(error), (e) => e.opacity(0.8)).flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).px(8).pb(10).pt(2).gap(2).text_size(12)
         .children(rows.length ? body : [div().px(6).pt(8).text_color(t.muted).child(empty)]))
