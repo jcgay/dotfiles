@@ -16,6 +16,7 @@ Deux choses :
 - Sans icône, la lettre colorée d'origine reste.
 - Seuls les spaces locaux ont une icône : un space sur une autre machine garde sa lettre.
 - Les lignes de worktree rangées sous leur dépôt (`├─`, `└─`) n'ont pas d'avatar, icône ou pas : elles montrent le glyphe de branche, comme l'original.
+- Ce que chaque ligne dessine devant son nom est publié dans `shared("space.marks")` (`{ icon }`, `{ tree: true }` ou `{ letter, fill }`, par id de space, seulement quand ça change), pour que le panneau Ports du mod `pr` montre les mêmes icônes.
 - Une icône ajoutée ou changée apparaît au prochain passage git du space une fois le cache d'une minute expiré. En pratique entre une et deux minutes : le passage de secours (`FALLBACK`, 60 s) n'a lieu que fenêtre active, mais la fin d'une commande ou d'un tour d'agent dans le dépôt en déclenche un aussi.
 
 ## Comment l'avatar est choisi

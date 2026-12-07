@@ -71,7 +71,7 @@ process entier (le JVM d'arthur tient :4000 et :8088), et que le serveur le plus
 qu'un worktree supprimé a laissé tourner, n'apparaissait jamais. D'où :
 
 - une ligne par process avec tous ses ports, groupées par space dans l'ordre de la barre latérale
-  (marque de couleur du space devant son nom, comme `spaces-jc`) ; **Arrêter tout** par groupe ;
+  (devant son nom, l'icône que `spaces-jc` dessine dans la barre et publie dans `shared("space.marks")`) ; **Arrêter tout** par groupe ;
 - `status-jc` publie aussi les listeners sans space (`space: null`) dont le dossier est dans un
   dépôt git ou n'existe plus ; le panneau les met en tête, « Hors space », avec leur dossier.
   Filtrer sur le dépôt git écarte les listeners du système (Syncthing, Docker, keybase) ;

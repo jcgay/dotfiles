@@ -388,9 +388,26 @@ export default class Spaces extends View {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
+  // What each row draws before its name, for the mods that show spaces (the ports panel) to draw the same:
+  // { icon } (the repo's JetBrains icon for this theme), { tree: true } (a worktree under its checkout:
+  // the branch glyph), else { letter, fill } (the colored square). Published only when it changes.
+  publishMarks(rows, t) {
+    const colors = shared("space.colors") ?? {};
+    const marks = {};
+    for (const { w, g, tree } of rows) {
+      const icon = this.dark ? g?.iconDark : g?.icon;
+      const color = colors[w.id] ?? "ansi6";
+      marks[w.id] = tree ? { tree: true } : icon ? { icon }
+        : { letter: spaceAvatar(w.name), fill: color.startsWith("#") ? color : (MARK[color] ?? t[color]) };
+    }
+    const text = JSON.stringify(marks);
+    if (text !== JSON.stringify(shared("space.marks") ?? {})) setShared("space.marks", marks);
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
+    this.publishMarks(rows, t);
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.

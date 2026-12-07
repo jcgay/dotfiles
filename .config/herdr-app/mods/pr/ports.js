@@ -2,13 +2,11 @@
 // Runs no lsof or curl: setShared re-renders it when status-jc publishes a change. Only open and kill, and Logs.
 // Keyboard as the watch list: ⌘⇧K (tabs-jc stamps shared("ports-focus")) or a click gives it the keys.
 // Design: ~/.config/herdr-app/docs/2026-12-06-ports-panel-design.md
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, run, spaces, shared, home, focused, settings } from "herdr";
 import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel } from "./model.js";
 
-// A space's mark as the sidebar draws it (spaces-jc's MARK, copied: a mod cannot import another's files).
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 const tilde = (path, home) => (path && home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path ?? "");
 
 const CONFIRM_MS = 4000; // the ✕ arms « Confirmer ? » this long, as the PR panel's squash
@@ -91,7 +89,8 @@ export class Ports {
     // Since when the list is frozen: from the first render that saw this error, near enough to its round.
     if (error !== this.error) { this.error = error; this.errorSince = error ? now : null; this.errorOpen = false; }
     if (error) cx.timer.after(60000, (cx) => cx.notify());
-    const colors = shared("space.colors") ?? {};
+    // What the sidebar draws before each space's name, as spaces-jc publishes it.
+    const marks = shared("space.marks") ?? {};
     // A gone row takes its state along: a later process with the same pid starts clean.
     const live = new Set([...all.map((r) => r.id), ...all.map((r) => `space:${r.spaceId}`)]);
     // A stopping pid gone from what status-jc publishes (not only from the rows, which also drop a closed space's):
@@ -189,10 +188,14 @@ export class Ports {
     const groupHeader = (first, group) => {
       const key = `space:${first.spaceId}`;
       const armed = now - (this.confirms[key] ?? 0) < CONFIRM_MS;
-      const color = colors[first.spaceId] ?? "ansi6";
+      // The sidebar's own mark: the repo's icon, the branch glyph of a worktree, else its letter on its color
+      // (the accent until spaces-jc has published, or without spaces-jc in the layout).
+      const m = marks[first.spaceId] ?? {};
       const mark = first.spaceId === null ? null
-        : h_flex().size(14).flex_none().rounded(4).bg(color.startsWith("#") ? color : (MARK[color] ?? t[color])).items_center().justify_center()
-          .text_size(9).font_bold().text_color("#ffffff").child([...first.spaceName][0]?.toUpperCase() ?? "?");
+        : m.icon ? image(m.icon).size(16).flex_none().rounded(4)
+        : m.tree ? svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)
+        : h_flex().size(16).flex_none().rounded(4).bg(m.fill ?? t.accent).items_center().justify_center()
+          .text_size(9.5).font_bold().text_color("#ffffff").child(m.letter ?? [...first.spaceName][0]?.toUpperCase() ?? "?");
       const name = first.spaceId === null
         ? div().id("ports-strays").text_color(t.blocked).tooltip("Process sans space, lancés depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
         : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
