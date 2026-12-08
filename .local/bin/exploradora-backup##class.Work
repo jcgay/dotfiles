@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Backs up the SQLite database of Exploradora on dockersw (volume exploradora-db) and keeps the
+# last 5 copies in ~/Backups/exploradora. Run by launchd
+# (~/Library/LaunchAgents/fr.jcgay.exploradora-backup.plist), on workdays.
+# A throwaway alpine container runs `sqlite3 .backup` beside the live app: a plain copy of the
+# file would miss the WAL and could catch a write halfway.
+set -euo pipefail
+dest=~/Backups/exploradora keep=5
+mkdir -p "$dest"
+file="$dest/exploradora-$(date +%F-%H%M%S).db"
+tmp="$file.part"
+trap 'rm -f "$tmp"' EXIT
+# Nobody reads the log: say it now. Exit 1 also shows in `launchctl print` (checked by `dot`).
+fail() {
+  echo "$(date '+%F %T') $1, kept nothing" >&2
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
+    "exploradora-backup a échoué" "$1, voir ~/Library/Logs/exploradora-backup.log"
+  exit 1
+}
+trap 'fail "backup failed"' ERR
+
+# alpine 3.13: on dockersw's Docker 20.10, newer alpine sqlite3 hits the old seccomp profile and
+# fails every .backup with "disk I/O error".
+# -readonly: a missing database must fail, not be created empty and saved as a valid backup.
+# timeout: a stalled connection to dockersw would otherwise block every later run.
+timeout 600 ~/.local/bin/dockersw run --rm -v exploradora-db:/data alpine:3.13 sh -c \
+  'apk add -q --no-cache sqlite >/dev/null && sqlite3 -readonly /data/exploradora.db ".backup /tmp/b.db" && cat /tmp/b.db' >"$tmp"
+# a truncated transfer must not enter the rotation and push out a good copy
+[ "$(sqlite3 "file:$tmp?immutable=1" 'pragma integrity_check')" = ok ] || fail "corrupt backup"
+mv "$tmp" "$file"
+
+ls -1 "$dest"/exploradora-*.db | sort -r | tail -n +$((keep + 1)) | while read -r old; do rm -f "$old"; done
+echo "$(date '+%F %T') saved $file ($(du -h "$file" | cut -f1))"
