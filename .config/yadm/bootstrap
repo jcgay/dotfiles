@@ -132,6 +132,11 @@ if claude --version &>/dev/null; then
     claude plugin install merlin@vidal || true
     claude plugin marketplace add 'softwarevidal/blaise#marketplace' || true
     claude plugin install blaise@blaise || true
+    # pup, CLI Datadog, à la place du connecteur MCP Datadog de claude.ai (trop de tokens) ;
+    # son plugin (skills dd-* et agents) n'est rallumé que dans arthur. Puis `pup auth login`.
+    brew install datadog-labs/pack/pup || true
+    claude plugin marketplace add DataDog/pup || true
+    claude plugin install pup@datadog-pup || true
     # Du harnais d'équipe, seulement le skill testing-pull-requests et ses agents qa-* : le plugin
     # ~/.claude/harnais (suivi, ajouté aux mods plus bas) pointe dans ce clone, que `dot` met à jour.
     # Le plugin harnais complet apporterait ses hooks, ses règles et ses dépendances.

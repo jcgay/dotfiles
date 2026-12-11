@@ -44,6 +44,10 @@ t non-ascii-path "$T/utf8" "--settings"$'\n''{"enabledPlugins":{"gradle-skills@g
 repo front 'web/package.json={"dependencies": {"react": "^19"}}'; t front-pkg "$T/front" "--settings"$'\n'"$FRONT"
 repo tsx src/App.tsx;                                       t front-tsx "$T/tsx" "--settings"$'\n'"$FRONT"
 repo html a.html b.css 'package.json={"dependencies": {"lodash": "1"}}'; t html-only "$T/html" ''
+repo arthur README.md; git -C "$T/arthur" remote add origin git@github.com:softwarevidal/arthur.git
+t datadog-by-origin "$T/arthur" "--settings"$'\n''{"enabledPlugins":{"pup@datadog-pup":true}}'
+repo arthur2 README.md; git -C "$T/arthur2" remote add origin git@github.com:softwarevidal/arthur-assertj.git
+t datadog-other-repo "$T/arthur2" ''
 repo untracked; touch "$T/untracked/Dockerfile";            t untracked "$T/untracked" ''
 t subcommand "$T/docker" $'plugin\nlist' plugin list
 t one-word "$T/docker" 'hello' hello

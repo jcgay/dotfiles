@@ -16,7 +16,8 @@ PLUGINS_jenkins="jk@avivsinai-marketplace"
 PLUGINS_sonar="sonarqube@claude-plugins-official"
 PLUGINS_front="frontend-design@claude-plugins-official impeccable@impeccable"
 SKILLS_front="design-taste-frontend modern-web-guidance web-design-guidelines"
-RULES="docker gradle jenkins sonar front"
+PLUGINS_datadog="pup@datadog-pup"
+RULES="docker gradle jenkins sonar front datadog"
 
 # Prints {"enabledPlugins":{...},"skillOverrides":{...}} for the given rules,
 # with plugins set to $1 and skills to $2, in rule order; empty objects dropped.
@@ -50,6 +51,8 @@ matching_rules() {
     ':(top,glob)**/Jenkinsfile*' ':(top,glob)**/sonar-project.properties' ':(top,glob)**/pom.xml' \
     ':(top,glob)**/package.json' ':(top,glob)**/*.vue' ':(top,glob)**/*.tsx' ':(top,glob)**/*.svelte' \
     2>/dev/null) || return
+  # No file of arthur names Datadog: match its origin, which its worktrees share.
+  [[ $(git config remote.origin.url) =~ /arthur(\.git)?$ ]] && echo datadog
   [ -n "$files" ] || return
   # Bash regexes on the whole list instead of grep keep startup fast.
   local nl=$'\n'
