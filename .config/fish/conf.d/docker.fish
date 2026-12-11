@@ -30,5 +30,7 @@ function dockerhosts --description 'List containers and their VIRTUAL_HOST/LETSE
         | (.Config.Env // [] | map(capture("^(?<key>[^=]+)=(?<value>.*)$")) | from_entries) as $env
         | ($env.LETSENCRYPT_HOST // $env.VIRTUAL_HOST) as $host
         | select($host != null)
-        | "\($name)\t\($host)"' | column -t
+        | (if $env.LETSENCRYPT_HOST then "https" else "http" end) as $scheme
+        | ($host | split(",") | map("\($scheme)://\(.)") | join(" ")) as $urls
+        | "\($name)\t\($urls)"' | column -t
 end

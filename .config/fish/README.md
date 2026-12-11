@@ -144,7 +144,7 @@ set -Ux EDITOR micro          # variable Universelle (persiste entre sessions, t
 `pubkey` (clé SSH → presse-papier) · `ip` (IP publique) · `cleanup` (purge `.DS_Store`) · `show`/`hide` (fichiers cachés Finder) · `casks` · `t` (`tree -ah --du`) · `mkpjava` (arbo Maven/Gradle)
 
 ### Docker (`conf.d/docker.fish`)
-`dco`=`docker compose` (abbr) · `dockerclean` (vieux conteneurs) · `dockercleani` (images `<none>`) · `dockerstop` (tout arrêter) · `dockerhosts` (VIRTUAL_HOST/LETSENCRYPT_HOST)
+`dco`=`docker compose` (abbr) · `dockerclean` (vieux conteneurs) · `dockercleani` (images `<none>`) · `dockerstop` (tout arrêter) · `dockerhosts` (URLs `http(s)://` des VIRTUAL_HOST/LETSENCRYPT_HOST)
 
 ### Fonctions (`functions/`)
 - `extract <archive>` — décompresse n'importe quel format (tar, zip, 7z, zst…)
