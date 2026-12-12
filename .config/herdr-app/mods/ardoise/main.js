@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, home, layout, run, theme, spaces, panes, focused, shared, openOverlay, checking } from "herdr";
-import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount } from "./model.js";
+import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount, readableOf } from "./model.js";
 
 const ARDOISE = "ardoise"; // in ~/.local/bin, on the PATH Herdr gives mods
 
@@ -91,7 +91,7 @@ export default class Ardoise extends View {
     const shown = visible(), sp = spaces(), ps = panes(), active = sp.find((s) => s.active)?.id ?? null;
     if (shown && (!this.shown || active !== this.active)) this.read(cx);
     this.shown = shown; this.active = active;
-    const t = theme();
+    const t = theme(), red = readableOf(t.ansi1, t.background);
     const { here, others } = arrange(this.tasks, sp, ps, active, this.alias);
     const rows = [...here, ...others];
     if (this.sel && !rows.some((r) => r.id === this.sel)) this.sel = null;
@@ -138,7 +138,7 @@ export default class Ardoise extends View {
 
     // Each heading and row is a direct child of the scroll area: scroll_to_item reaches the picked row.
     const items = [], at = {};
-    const errorLine = (text) => div().pb(6).text_size(11).text_color(t.ansi1).child(text);
+    const errorLine = (text) => div().pb(6).text_size(11).text_color(red).child(text);
     // A failed tick shows under its task; on top only when that task left the list.
     const doneElsewhere = this.doneError && !rows.some((r) => r.id === this.doneError.id) ? this.doneError.text : null;
     for (const e of [doneElsewhere, this.error].filter(Boolean)) items.push(errorLine(e));

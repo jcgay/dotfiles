@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, home, layout, run, theme, shared, setShared } from "herdr";
-import { PAGE, JOURNAL_FILE, parseTail, when, unread, urgent } from "./model.js";
+import { PAGE, JOURNAL_FILE, parseTail, when, unread, urgent, readableOf } from "./model.js";
 
 const READ = "journal-read", LINES = "journal-lines"; // marker set here, line count published by status-jc
 
@@ -57,7 +57,7 @@ export default class Journal extends View {
     const shown = visible();
     if (shown && (!this.shown || shared(LINES) !== this.seen)) this.read(cx);
     this.shown = shown;
-    const t = theme(), day = today();
+    const t = theme(), day = today(), red = readableOf(t.ansi1, t.background), alarm = readableOf(t.blocked, t.hover, t.background); // alarm: entries hover
     const button = (id, text, onClick) => div().id(id).h(26).px(10).flex().items_center().rounded(7).cursor_pointer().text_size(12)
       .bg(t.raised).text_color(t.foreground).hover((s) => s.opacity(0.85)).on_click((_e, cx) => onClick(cx)).child(text);
     const fresh = unread(this.total, shared(READ));
@@ -71,13 +71,13 @@ export default class Journal extends View {
       .child(!e.key ? div().w(130).flex_none() : h_flex().id(`pr-${i}`).w(130).flex_none().min_w(0).font_semibold().tooltip(`${e.repo.split("/").pop()}#${e.number}`)
         .child(div().min_w(0).truncate().child(e.repo.split("/").pop())).child(div().flex_none().child(`#${e.number}`)))
       // A line that asks me to act stands out while unread, in the status bar's alert color.
-      .child(div().flex_1().min_w(0).text_color(i >= fresh ? t.dim : urgent(e.text) ? t.blocked : t.foreground).child(e.text));
+      .child(div().flex_1().min_w(0).text_color(i >= fresh ? t.dim : urgent(e.text) ? alarm : t.foreground).child(e.text));
     // Unread lines first, then the marker, then the read ones greyed.
     const marker = h_flex().gap(8).py(4).items_center().text_size(11).text_color(t.dim)
       .child(div().flex_1().h(1).bg(t.border)).child("lu").child(div().flex_1().h(1).bg(t.border));
     const rows = this.entries.flatMap((e, i) => (i === fresh ? [marker, row(e, i)] : [row(e, i)]));
     const body = v_flex().gap(1)
-      .when(Boolean(this.error), (b) => b.child(div().text_size(11).text_color(t.ansi1).child(this.error)))
+      .when(Boolean(this.error), (b) => b.child(div().text_size(11).text_color(red).child(this.error)))
       .when(this.entries.length === 0 && !this.error, (b) => b.child(div().text_size(12).text_color(t.dim).child("Rien pour l'instant")))
       .children(rows)
       .child(h_flex().pt(10).gap(8).justify_center()

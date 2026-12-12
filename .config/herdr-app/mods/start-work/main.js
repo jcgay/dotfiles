@@ -5,7 +5,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, focused, spaces, exec, appHome, readTextFile, notify } from "herdr";
-import { jiraOf, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices, queryOf } from "./lib.js";
+import { jiraOf, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices, queryOf, readableOf } from "./lib.js";
 import { start, cmd, jira, myName } from "./work.js";
 
 const lines = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -207,7 +207,7 @@ export default class StartWork extends View {
   }
 
   render() {
-    const t = theme(), item = this.selected(), work = this.resume(), branch = chosenBranch(item, this.branch.value());
+    const t = theme(), red = readableOf(t.ansi1, t.popover), alarm = readableOf(t.blocked, t.popover), item = this.selected(), work = this.resume(), branch = chosenBranch(item, this.branch.value());
     const resuming = Boolean(work && work.branch === branch);
     const field = (state) => Input.new(state).h(32).px(10).items_center().rounded(6).border(1).border_color(t.input).bg(t.background).text_color(t.foreground);
     const enabled = this.canGo(item, branch);
@@ -219,7 +219,7 @@ export default class StartWork extends View {
       .when(this.repo === null, (el) => el.child(div().text_color(t.muted).child(this.blocked)))
       .when(Boolean(this.repo), (el) => el
         .child(field(this.input))
-        .children(this.notes.map((n) => div().text_size(11).text_color(t.blocked).truncate().child(n)))
+        .children(this.notes.map((n) => div().text_size(11).text_color(alarm).truncate().child(n)))
         .child(div().relative().flex_1().min_h(0)
           .child(v_flex().id("sw-list").size_full().overflow_y_scroll().track_scroll(this.scroll).children(this.rows.map((r, i) => this.row(r, i, t)))
             .when(!this.rows.length, (el) => el.child(div().p(10).text_color(t.dim).child(this.ready ? "Rien trouvé." : "Chargement…"))))
@@ -234,7 +234,7 @@ export default class StartWork extends View {
           .when(item?.kind === "jira" && !resuming, (el) => el.child(div().id("take").cursor_pointer().text_size(12).text_color(t.muted)
             .on_click((_e, cx) => { this.take = !this.take; cx.notify(); }).child(`${this.take ? "☑" : "☐"} M'assigner et passer En cours`)))
           .child(div().flex_1())
-          .when(Boolean(this.error), (el) => el.child(div().max_w(320).text_size(11).text_color(t.ansi1).child(this.error)))
+          .when(Boolean(this.error), (el) => el.child(div().max_w(320).text_size(11).text_color(red).child(this.error)))
           .child(div().id("go").h(30).px(14).flex().items_center().rounded(7).text_size(12)
             .bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).when(Boolean(enabled), (e) => e.cursor_pointer())
             .on_click((_e, cx) => this.go(cx)).child(this.busy ? (this.phase || "Création…") : resuming ? "Reprendre" : "Créer"))))

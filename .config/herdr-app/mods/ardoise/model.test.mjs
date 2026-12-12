@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/ardoise/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount } from "./model.js";
+import { parseTasks, spaceOf, arrange, actionOf, reopenArgv, openCount, readableOf } from "./model.js";
 
 const slack = { id: "0E06E69F-C262", title: "Tickets de Charles", status: "open", context: { kind: "slack", label: "Slack", url: "https://x" } };
 const herdr = (id, space, folder, more = {}) => ({
@@ -87,4 +87,9 @@ test("spaceOf matches a pane in a subfolder of the task's folder, not a sibling"
   const t = herdr("K", "spGone", "/src/soup");
   assert.equal(spaceOf(t, spaces, [{ pane: "p7", tab: "tB", cwd: "/src/soup/src/main" }]), "spB");
   assert.equal(spaceOf(t, spaces, [{ pane: "p8", tab: "tB", cwd: "/src/soup-cve" }]), null);
+});
+
+test("readableOf: same as the PR panel's", () => {
+  assert.equal(readableOf("#cc241d", "#282c34"), "#e07c77");
+  assert.equal(readableOf("#ffffff", "#282c34"), "#ffffff");
 });

@@ -268,7 +268,7 @@ export function violetOf(hex) {
 
 // A theme color made readable as text on bg: mixed toward white (dark bg) or black (light bg) until 4.5:1, WCAG AA for
 // small text. Gruvbox's ansi1 #cc241d is 2.56:1 on #282c34. A color already readable is kept; fills keep the raw one.
-// status-jc and spaces-jc have a copy (a mod cannot import another's files).
+// Copied in status-jc, spaces-jc, journal, ardoise and start-work (a mod cannot import another's files).
 const rgbOf = (hex) => /^#[0-9a-f]{6}$/i.test(hex ?? "") ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : null;
 const lum = (rgb) => rgb.map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 // bg may be a translucent overlay (#rrggbbaa, as t.hover and t.selected): it is composited over under, the surface it

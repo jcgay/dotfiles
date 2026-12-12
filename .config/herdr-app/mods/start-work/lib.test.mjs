@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/start-work/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf, switchedPath, errorLine } from "./lib.js";
+import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf, switchedPath, errorLine, readableOf } from "./lib.js";
 
 test("a PR resumes on its own branch, whatever was typed", () => {
   const pr = { kind: "pr", number: 5471, title: "t", branch: "feat/x" };
@@ -225,4 +225,9 @@ test("errorLine prefers wt's ✗ line", () => {
   assert.equal(errorLine("fatal: bad ref\nmore"), "fatal: bad ref");
   assert.equal(errorLine(""), null);
   assert.equal(errorLine(undefined), null);
+});
+
+test("readableOf: same as the PR panel's", () => {
+  assert.equal(readableOf("#cc241d", "#282c34"), "#e07c77");
+  assert.equal(readableOf("#ffffff", "#282c34"), "#ffffff");
 });

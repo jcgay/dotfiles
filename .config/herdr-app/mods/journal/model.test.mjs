@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/journal/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTail, when, unread } from "./model.js";
+import { parseTail, when, unread, readableOf } from "./model.js";
 
 test("an empty or absent file has no entry", () => {
   assert.deepEqual(parseTail(""), []);
@@ -54,4 +54,9 @@ test("urgent: à toi, erreur and merge refusé lines only", async () => {
   assert.equal(urgent("merge refusé : conflit"), true);
   assert.equal(urgent("erreurs"), false);
   assert.equal(urgent("agent qa lancé"), false);
+});
+
+test("readableOf: same as the PR panel's, for the urgent entries and the error", () => {
+  assert.equal(readableOf("#cc241d", "#282c34"), "#e07c77");
+  assert.equal(readableOf("#ffffff", "#282c34"), "#ffffff");
 });
