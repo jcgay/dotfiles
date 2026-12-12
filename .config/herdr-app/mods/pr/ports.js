@@ -5,7 +5,7 @@
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, run, spaces, shared, home, focused, settings } from "herdr";
-import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel, pidCheck, killNote, processName } from "./model.js";
+import { processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, moveSel, pidCheck, killNote, processName, readableOf } from "./model.js";
 
 const tilde = (path, home) => (path && home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path ?? "");
 

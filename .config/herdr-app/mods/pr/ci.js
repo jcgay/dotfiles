@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, run, spaces, panes, home, appHome, readTextFile } from "herdr";
-import { minutes } from "./model.js";
+import { minutes, readableOf } from "./model.js";
 import { CONFIG_ERROR, parseConfig, repoLabel, RUN_FIELDS, actionsRows, jobsOf, sinceDate, reposOf, rowOf, fixOf, groups, jenkinsDown, fixBranch, fixPrompt, worktrees, remoteRepo, jkReached, listComplete, switchedPath, errorLine } from "./ci-model.js";
 
 const LIST_MS = 15 * 60000; // repos and their jobs change little: asked again after this, or on « rafraîchir »
