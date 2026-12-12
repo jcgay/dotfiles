@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { spaces, agents, panes, terminals, theme, run, window, keys, exec, home, shared, setShared, setBadge, readTextFile, appHome } from "herdr";
 import { parseListeners, parseCommands, dropWorkers, parseArgs, parseStdouts, parseDaemonLogs, logOf, parseParents, parseCwds, spaceOf, health, stillMapped, healthPlan, settle, underShells, spaceByCwd } from "./ports.js";
 import { round } from "./watcher.js";
-import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf } from "./watch.js";
+import { waitingOnMe, parseConfig, CONFIG_ERROR, violetOf, readableOf } from "./watch.js";
 import { mergeRound } from "./merger.js";
 import { openRound } from "./opener.js";
 import { squashRound } from "./squasher.js";
@@ -310,7 +310,7 @@ export default class WorkspaceStatus extends View {
   }
 
   render(cx) {
-    const t = theme();
+    const t = theme(), alarm = readableOf(t.blocked, t.chrome); // the bar is on chrome
     const space = spaces().find(s => s.active);
     // Another space: its ports are curled now, not at the next tick.
     if (cx && space?.id !== this.space) { this.space = space?.id; this.refresh(cx); }
@@ -339,7 +339,7 @@ export default class WorkspaceStatus extends View {
       .when(Boolean(space?.machine), el => el.child(label("server", space.machine)))
       .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} ${list.length === 1 ? "agent" : "agents"}`)
-        .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`· ${needs} t'attend${needs > 1 ? "ent" : ""}`))))
+        .when(needs > 0, el => el.child(div().text_color(alarm).child(`· ${needs} t'attend${needs > 1 ? "ent" : ""}`))))
       // Violet as « à toi » in the PR panel (text from ansi13, legible; the dot from ansi5); red stays for an agent that waits on me.
       .when(mine > 0, el => el.child(h_flex().id("yours").gap(6).items_center().text_color(violetOf(t.ansi13)).cursor_pointer().hover((s) => s.opacity(0.8))
         .tooltip("Ouvrir la surveillance des PR")
@@ -355,8 +355,8 @@ export default class WorkspaceStatus extends View {
           ...(i > 0 ? [div().text_color(t.dim).child("·")] : []),
           h_flex().gap(4).items_center()
             .child(div().text_color(t.dim).child(w.name === "5h" ? "5 h" : "semaine"))
-            .child(div().text_color(w.pct >= 90 ? t.blocked : w.pct >= 70 ? t.working : t.muted).child(`${w.pct} %`))
-            .when(Boolean(w.full), el => el.child(div().text_color(t.blocked).child(`plein ~${clock(w.full)}`)))
+            .child(div().text_color(w.pct >= 90 ? alarm : w.pct >= 70 ? t.working : t.muted).child(`${w.pct} %`))
+            .when(Boolean(w.full), el => el.child(div().text_color(alarm).child(`plein ~${clock(w.full)}`)))
             .when(!w.full && w.end != null, el => el
               .child(div().text_color(w.end >= 90 ? t.working : t.dim).child(`→ ~${w.end} %`))
               .child(div().text_color(t.dim).child(`à ${clock(w.reset)}`)))

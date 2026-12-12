@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, props, closeOverlay, openOverlay, notify } from "herdr";
-import { menuItems } from "./model.js";
+import { menuItems, readableOf } from "./model.js";
 
 const CONFIRM_MS = 4000;
 const FORCED = new Set(["squash", "rebase"]); // force pushes: a second click within CONFIRM_MS confirms, as the row's squash (main.js guarded)
@@ -110,7 +110,7 @@ export class WatchMenu {
       .when(!this.busy, (e) => e.children(items.map((it, i) => {
         const label = this.confirming(it.id) ? "Confirmer le push forcé" : it.label;
         return h_flex().id(`wm-${it.id}`).h(31).px(8).rounded(7).items_center().cursor_pointer()
-          .text_color(this.confirming(it.id) ? t.blocked : t.foreground)
+          .text_color(this.confirming(it.id) ? readableOf(t.blocked, t.selected, t.popover) : t.foreground)
           .when(i === this.at, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => this.choose(it, cx))
           .child(div().flex_1().child(label));

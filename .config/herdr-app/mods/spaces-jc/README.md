@@ -56,6 +56,7 @@ Quelques détails :
 - `<id>` est le chemin du checkout où chaque caractère non alphanumérique devient `_<code hexa>_` (`/Volumes/sourcecode/arthur` donne `_2f_Volumes_2f_sourcecode_2f_arthur`) : deux chemins différents n'ont jamais le même `<id>`.
 - Le script `sh` supprime l'ancienne extension quand une icône passe de png à svg (ou l'inverse), et le `.dark.svg` quand `icon_dark.svg` disparaît.
 - `isDark()` calcule la luminance de `t.chrome`, la couleur sous l'avatar. Il ne lit que `#rgb` ou `#rrggbb` : une autre forme de couleur serait vue comme claire.
+- Le texte d'alerte (machine déconnectée, login requis) est le `blocked` du thème passé par `readableOf`, copie de celle du panneau PR : éclairci jusqu'à 4.5:1 sur `t.chrome`.
 
 ## Maintenance du clone
 

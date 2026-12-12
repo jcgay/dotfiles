@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote, processName } from "./model.js";
+import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, readableOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote, processName } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -276,6 +276,14 @@ test("violetOf: the theme's ansi5 turned to violet, its saturation and lightness
   assert.equal(violetOf("#b16286"), "#8a62b1"); // gruvbox's magenta, which read as the band's red
   assert.equal(violetOf("#888888"), "#888888"); // a gray has no hue to turn
   assert.equal(violetOf("#8b7cf68c"), "#8b7cf68c"); // not #rrggbb: kept as is
+});
+
+test("readableOf: a text color lifted to 4.5:1 on its background, toward white or black", () => {
+  assert.equal(readableOf("#cc241d", "#282c34"), "#e07c77"); // gruvbox's red, 2.56:1 on a dark card
+  assert.equal(readableOf("#ffffff", "#282c34"), "#ffffff"); // already readable: kept
+  assert.equal(readableOf("#fb4934", "#fbf1c7"), "#bc3727"); // on a light theme it darkens
+  assert.equal(readableOf("#cc241d", "#ffffff17", "#282c34"), "#e89c99"); // t.selected over the card: composited first
+  assert.equal(readableOf("#cc241d", "#ffffff17"), "#cc241d"); // translucent, nothing under it: unknown, kept
 });
 
 test("jira key of a branch", () => {

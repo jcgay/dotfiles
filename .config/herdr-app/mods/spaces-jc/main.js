@@ -7,6 +7,26 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome } from "herdr";
 
+// A theme color made readable as text on bg: mixed toward white (dark bg) or black (light bg) until 4.5:1, WCAG AA for
+// small text. Gruvbox's ansi1 #cc241d is 2.56:1 on #282c34. A color already readable is kept; fills keep the raw one.
+// Copy of pr/model.js readableOf (a mod cannot import another's files).
+const rgbOf = (hex) => /^#[0-9a-f]{6}$/i.test(hex ?? "") ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : null;
+const lum = (rgb) => rgb.map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+// bg may be a translucent overlay (#rrggbbaa, as t.hover and t.selected): it is composited over under, the surface it
+// is painted on; without under it stays unknown and the color is kept.
+function readableOf(hex, bg, under) {
+  const over = /^#[0-9a-f]{8}$/i.test(bg ?? "") ? rgbOf(bg.slice(0, 7)) : null, base = rgbOf(under);
+  const alpha = over && parseInt(bg.slice(7), 16) / 255;
+  const fg = rgbOf(hex), back = over ? base && base.map((v, i) => v + (over[i] - v) * alpha) : rgbOf(bg);
+  if (!fg || !back) return hex;
+  const lb = lum(back), to = lb < 0.18 ? 1 : 0; // 0.18: where white and black contrast alike
+  for (let i = 0; i <= 20; i++) {
+    const c = fg.map((v) => v + (to - v) * i / 20), l = lum(c);
+    if ((Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05) >= 4.5)
+      return i === 0 ? hex : `#${c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
+  }
+  return to ? "#ffffff" : "#000000";
+}
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -406,7 +426,7 @@ export default class Spaces extends View {
 
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
-    const rows = this.ordered();
+    const rows = this.ordered(), alarm = readableOf(t.blocked, t.chrome); // the sidebar is on chrome
     this.publishMarks(rows, t);
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
@@ -446,7 +466,7 @@ export default class Spaces extends View {
           cx.notify();
         })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
-          .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
+          .flex_none().text_color(alarm).tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
@@ -454,7 +474,7 @@ export default class Spaces extends View {
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
-            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
+            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? alarm : t.muted)
               .hover(s => s.text_color(t.foreground))
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
@@ -473,7 +493,7 @@ export default class Spaces extends View {
       if (!collapsed && rebuilt) { before += 1; return [head]; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_size(11).text_color(alarm).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)

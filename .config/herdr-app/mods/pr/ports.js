@@ -107,7 +107,7 @@ export class Ports {
   backToTerminal() { const f = focused(); if (f?.pane) run("pane.focus", { pane: f.pane }); }
 
   render(cx, t, shown) {
-    const now = Date.now();
+    const now = Date.now(), alarm = readableOf(t.blocked, t.selected, t.background); // text only, on a picked row too; borders keep t.blocked
     const published = shared("ports");
     const all = processRows(published, spaces());
     const query = this.query.value().trim();
@@ -187,10 +187,10 @@ export class Ports {
       const stopButton = h_flex().id(`ports-kill-${r.id}`).flex_none().w(20).h(20).items_center().justify_center().rounded(4)
         .when(stop === "stopping", (e) => e.opacity(0))
         .when(Boolean(error) && stop !== "stopping", (e) => e.opacity(0.4).tooltip(stopTip).accessibility_label(stopTip))
-        .when(!error && stop !== "stopping", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed || stop === "stuck" ? t.blocked : t.foreground))
+        .when(!error && stop !== "stopping", (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed || stop === "stuck" ? alarm : t.foreground))
           .tooltip(armed ? `Cliquer encore pour arrêter ${name}` : stopTip).accessibility_label(armed ? `Confirmer l'arrêt de ${name}` : stopTip)
           .on_click((_e, cx) => { cx.stop_propagation(); this.stopPress(cx, r); cx.notify(); }))
-        .text_color(armed || stop === "stuck" ? t.blocked : t.muted)
+        .text_color(armed || stop === "stuck" ? alarm : t.muted)
         .child(svg("mods/pane/close.svg").size(13));
       const processText = stop === "stopping" ? "arrêt…" : armed ? `${stop === "stuck" ? "Forcer" : "Arrêter"} ${name} ?` : name;
       const logsTip = r.log?.terminal ? "Logs : son terminal (l)" : `Logs : suivre ${r.log?.file?.split("/").pop()} (l)`;
@@ -209,7 +209,7 @@ export class Ports {
           // Wrapped: a JVM with its app, management, debug and JMX ports does not fit beside the name.
           .child(h_flex().flex_1().min_w(0).flex_wrap().gap_x(12).gap_y(2).items_center().children(r.ports.map((p) => portCell(r, p, stop === "stopping"))))
           // At most 140px: a long name (codebase-memory-mcp) never squeezes the ports; the tooltip has it whole.
-          .child(div().id(`ports-${armed ? "armed" : "process"}-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? t.blocked : t.muted)
+          .child(div().id(`ports-${armed ? "armed" : "process"}-${r.id}`).flex_none().max_w(140).truncate().text_size(11).text_color(armed ? alarm : t.muted)
             .when(armed, (e) => this.armedWords(e, r.id))
             // « arrêt… » says when it will end: the row goes at status-jc's next round.
             .when(stop === "stopping", (e) => e.tooltip("Signal envoyé : la ligne part au prochain tour de status-jc (toutes les 5 s)"))
@@ -222,7 +222,7 @@ export class Ports {
         .when((r.spaceId === null || picked) && Boolean(r.cwd), (e) => e.child(div().pl(12).min_w(0).truncate().text_ellipsis_start().text_size(11).text_color(t.muted).child(tilde(r.cwd, home()))))
         .when(picked && Boolean(r.args), (e) => e.child(div().pl(12).min_w(0).truncate().text_size(11).text_color(t.muted).font_family(mono).child(r.args)))
         // A refused kill is an error; the stuck note explains.
-        .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(note === failed ? t.blocked : t.muted).child(note)));
+        .when(Boolean(note), (e) => e.child(div().pl(12).text_size(11).text_color(note === failed ? alarm : t.muted).child(note)));
     };
 
     // A group's header: the space's mark and name (the shown one in bold), or « Hors space » for the strays,
@@ -239,12 +239,12 @@ export class Ports {
         : h_flex().size(16).flex_none().rounded(4).bg(m.fill ?? t.accent).items_center().justify_center()
           .text_size(9.5).font_bold().text_color("#ffffff").child(m.letter ?? [...first.spaceName][0]?.toUpperCase() ?? "?");
       const name = first.spaceId === null
-        ? div().id("ports-strays").text_color(t.blocked).tooltip("Ni space ni terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
+        ? div().id("ports-strays").text_color(alarm).tooltip("Ni space ni terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé : un serveur oublié, un worktree retiré").child("Hors space")
         : link(`ports-space-${first.spaceId}`, first.spaceName, first.spaceId === here ? "Space affiché" : "Aller au space (g)", () => this.go(first))
           .min_w(0).truncate().when(first.spaceId === here, (e) => e.font_semibold());
       const stopAllTip = armed ? `Cliquer encore pour arrêter ${group.map((r) => processName(r)).join(", ")}` : `Arrêter ses ${group.length} process`;
       const stopAll = group.length > 1 && !error && h_flex().id(`ports-stopall-${armed ? "armed-" : ""}${first.spaceId}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(11)
-        .text_color(armed ? t.blocked : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? t.blocked : t.foreground))
+        .text_color(armed ? alarm : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(armed ? alarm : t.foreground))
         .tooltip(stopAllTip).accessibility_label(stopAllTip)
         .on_click((_e, cx) => { cx.stop_propagation(); this.stopAllPress(cx, key, group); cx.notify(); })
         .when(armed, (e) => this.armedWords(e, key))
@@ -316,7 +316,7 @@ export class Ports {
       ]))
       .child(section("Groupes"))
       .child(legend([
-        [div().text_color(t.blocked).child("Hors"), "Hors space : ni un space ni un terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé (un serveur oublié, un worktree retiré)"],
+        [div().text_color(alarm).child("Hors"), "Hors space : ni un space ni un terminal ne les a lancés, depuis un dépôt git ou un dossier supprimé (un serveur oublié, un worktree retiré)"],
         ["tout", "Arrêter tout, dans l'en-tête d'un groupe de deux process ou plus"],
       ]))
       .child(section("Clavier"))
@@ -333,7 +333,7 @@ export class Ports {
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child("Ports des spaces")).child(div().flex_1())
       // Frozen: how long, and a click unfolds status-jc's reason under the header.
-      .when(Boolean(error), (e) => e.child(div().id("ports-error").min_w(0).truncate().text_size(11).text_color(t.blocked).cursor_pointer()
+      .when(Boolean(error), (e) => e.child(div().id("ports-error").min_w(0).truncate().text_size(11).text_color(alarm).cursor_pointer()
         .tooltip(this.errorOpen ? "Replier la raison" : "Voir pourquoi")
         .on_click((_e, cx) => { cx.stop_propagation(); this.errorOpen = !this.errorOpen; cx.notify(); })
         .child(`liste figée${frozenFor ? ` · depuis ${frozenFor} min` : ""}`)))
@@ -342,7 +342,7 @@ export class Ports {
       .child(h_flex().id("ports-help").flex_none().w(20).h(20).items_center().justify_center().rounded(10).border_1().border_color(t.border).text_size(11).cursor_pointer()
         .text_color(this.helpOpen ? t.foreground : t.muted).hover((s) => s.bg(t.hover)).tooltip(this.helpOpen ? "Masquer l'aide" : "Aide").accessibility_label(this.helpOpen ? "Masquer l'aide" : "Aide")
         .on_click((_e, cx) => { cx.stop_propagation(); this.helpOpen = !this.helpOpen; cx.notify(); }).child("?"));
-    const errorNote = div().px(14).pt(8).text_size(11).text_color(t.blocked).child(`La liste est celle du dernier tour réussi. status-jc : ${error}`);
+    const errorNote = div().px(14).pt(8).text_size(11).text_color(alarm).child(`La liste est celle du dernier tour réussi. status-jc : ${error}`);
     // The panel's own mouse down takes the keyboard for the list (track_focus below): a click in the field stops there.
     const filterField = h_flex().id("ports-filter").gap(6).items_center().mx(14).mt(10).h(28).px(8).rounded(6).flex_none()
       .border_1().border_color(this.queryFocused ? t.accent : t.border)

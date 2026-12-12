@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/watch.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixups, searchSince, sonarFindings, markers, riskOf, noHuman, withRiskTree, signalsOf, checks, jenkinsBuild, decide, emptyEntry, tabName, LABELS, promptFor, repoOfRemote, undoLaunch, holdingTabs, closing, stoppedQa, freshTabs, FRESH_MS, karadocHeld, appTaken, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, squashAgentOver, violetOf, SQUASH_GRACE_MS, KARADOC_MAX_MIN } from "./watch.js";
+import { fixups, searchSince, sonarFindings, markers, riskOf, noHuman, withRiskTree, signalsOf, checks, jenkinsBuild, decide, emptyEntry, tabName, LABELS, promptFor, repoOfRemote, undoLaunch, holdingTabs, closing, stoppedQa, freshTabs, FRESH_MS, karadocHeld, appTaken, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, squashAgentOver, violetOf, readableOf, SQUASH_GRACE_MS, KARADOC_MAX_MIN } from "./watch.js";
 
 // Real summaries: arthur#5458 (passed) and arthur#5449 (failed gate).
 const PASSED = `Issues  
@@ -910,4 +910,9 @@ test("asideDrafts: the open drafts this round leaves aside, for the panel", () =
 
 test("violetOf: same as the PR panel's, for the bar's « N PR à toi »", () => {
   assert.equal(violetOf("#b16286"), "#8a62b1");
+});
+
+test("readableOf: same as the PR panel's, for the bar's alarm text", () => {
+  assert.equal(readableOf("#cc241d", "#282c34"), "#e07c77");
+  assert.equal(readableOf("#ffffff", "#282c34"), "#ffffff");
 });

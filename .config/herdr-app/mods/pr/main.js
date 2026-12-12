@@ -5,7 +5,7 @@ import { Ci } from "./ci.js";
 import { Ports } from "./ports.js";
 import { WatchMenu, openRowMenu, requestWork, togglePause, armMerge, dropMerge, requestSquash, askRound } from "./menu.js";
 import { parseConfig } from "./ci-model.js";
-import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, jiraKeys, jiraSearch } from "./model.js";
+import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, readableOf, jiraKeys, jiraSearch } from "./model.js";
 
 // How many spaces, checkouts and Jenkins builds the caches keep.
 const KEEP = 30;
@@ -237,6 +237,9 @@ export default class PullRequest extends View {
     // « à toi » everywhere: the theme's ansi5 turned to violet (model.js violetOf) for fills and borders; text and the
     // band's me cell (dark text on it) take the bright ansi13 turned the same way: ansi5's violet is 2.97:1 on gruvbox.
     const violet = violetOf(t.ansi5), violetText = violetOf(t.ansi13);
+    // Red and alarm text (errors, refusals, a confirmation) lifted to 4.5:1 on a picked row, the lightest surface it
+    // sits on (t.selected over the card; model.js readableOf); dots keep t.ansi1.
+    const red = readableOf(t.ansi1, t.selected, t.background), alarm = readableOf(t.blocked, t.selected, t.background);
     // A theme color at alpha aa (hex): #rrggbb gets it, #rrggbbaa has its own alpha replaced (kept, it painted opaque).
     const tint = (c, aa) => (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) ? `${c.slice(0, 7)}${aa}` : c);
     const chip = (text, color, filled = false) => div().px(6).py(1).rounded(4).border_1().border_color(color).text_size(11)
@@ -253,8 +256,8 @@ export default class PullRequest extends View {
     };
     const section = (title) => div().pt(10).pb(4).text_size(11).font_semibold().text_color(t.dim).child(title.toUpperCase());
 
-    const state = pr && (pr.isDraft ? ["Brouillon", t.muted] : pr.state === "MERGED" ? ["Mergée", t.ansi5] : pr.state === "CLOSED" ? ["Fermée", t.ansi1] : ["Ouverte", t.done]);
-    const review = pr && ({ APPROVED: ["Approuvée", t.done], CHANGES_REQUESTED: ["Changements demandés", t.blocked], REVIEW_REQUIRED: ["Revue attendue", t.muted] }[pr.reviewDecision]);
+    const state = pr && (pr.isDraft ? ["Brouillon", t.muted] : pr.state === "MERGED" ? ["Mergée", t.ansi5] : pr.state === "CLOSED" ? ["Fermée", red] : ["Ouverte", t.done]);
+    const review = pr && ({ APPROVED: ["Approuvée", t.done], CHANGES_REQUESTED: ["Changements demandés", alarm], REVIEW_REQUIRED: ["Revue attendue", t.muted] }[pr.reviewDecision]);
     // An unreachable build shows no result: its check stays in the list.
     const list = pr ? otherChecks(checks(pr.statusCheckRollup), b && !b.unreachable ? b : null) : [], sum = summary(list);
     const running = b && !b.unreachable && b.status !== "completed";
@@ -283,7 +286,7 @@ export default class PullRequest extends View {
     // A force push asks a second click within 4 s; a stale "Confirmer" only arms it again.
     const CONFIRM_MS = 4000;
     const guarded = (id, text, confirm, onConfirm, color) => Date.now() - (this.confirms[id] ?? 0) < CONFIRM_MS
-      ? action(id, confirm, (cx) => { delete this.confirms[id]; onConfirm(cx); }, t.blocked)
+      ? action(id, confirm, (cx) => { delete this.confirms[id]; onConfirm(cx); }, alarm)
       // The repaint at the end of the window puts the label back, or a stale "Confirmer" would only arm it again.
       : action(id, text, (cx) => { this.confirms[id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }, color);
     const buildRow = b && ["Build", b.unreachable ? div().text_color(t.dim).child("Jenkins injoignable (VPN ?)")
@@ -298,7 +301,7 @@ export default class PullRequest extends View {
           .when(Boolean(b.url), (r) => r.child(icon("pr-jenkins", svg("mods/workspace-chrome/file-text.svg").size(13), "Log Jenkins", () => exec("open", [`${b.url}console`]))))
           .when(!running && b.result !== "SUCCESS", (r) => r.child(icon("pr-rerun", svg("mods/pr/rerun.svg").size(13), "Relancer le build",
             (cx) => this.act(cx, "Relance", ["jk", "run", "rerun", b.jobPath, String(b.number)], { timeout: 30000 })))))
-        .when(Boolean(b.tests?.total), (e) => e.child(div().text_size(11).text_color(b.tests.failed ? t.ansi1 : t.muted)
+        .when(Boolean(b.tests?.total), (e) => e.child(div().text_size(11).text_color(b.tests.failed ? red : t.muted)
           .child(`${b.tests.total} tests · ${b.tests.failed} en échec · ${b.tests.skipped} ignorés`)))];
     const checksRow = sum && ["Checks", v_flex().gap(3)
       .child(h_flex().id("checks-toggle").gap(8).items_center().cursor_pointer().hover((s) => s.opacity(0.8))
@@ -319,7 +322,7 @@ export default class PullRequest extends View {
       .child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).truncate().child(armed.refused ? "merge refusé" : `armé${armed.why ? ` · ${armed.why}` : ""}`))
         .child(action("pr-disarm", armed.refused ? "Effacer" : "Désarmer", disarm)))
-      .when(Boolean(armed.error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(armed.error)))];
+      .when(Boolean(armed.error), (e) => e.child(div().text_size(11).text_color(red).child(armed.error)))];
     // A pr-squash request under way: asked (status-jc has not claimed it), running, or a conflict's agent, whose line goes to its tab.
     const squashLine = (s, id) => {
       if (s.state !== "agent") return div().child(s.state === "asked" ? "squash demandé…" : "squash en cours…");
@@ -345,7 +348,7 @@ export default class PullRequest extends View {
           : `${fixes} commit${fixes > 1 ? "s" : ""} fixup! à squasher${!approved && auto ? " · auto après approbation" : ""}${!pr.isDraft && !armed ? " · merge après le squash" : ""}`))
         .when(fixes > 0 && !squashing, (r) => r.child(guarded("pr-squash", "Squasher", "Confirmer le push forcé",
           () => setShared("pr-squash", { ...(shared("pr-squash") ?? {}), [mergeKey]: { state: "asked", at: Date.now() } })))))
-      .when(Boolean(squash?.error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(squash.error)))];
+      .when(Boolean(squash?.error), (e) => e.child(div().text_size(11).text_color(red).child(squash.error)))];
     // status-jc disarms a merge armed over fixup! commits at once (merge.js): squash first, as the watch row does.
     const canArm = Boolean(mergeKey) && pr.state === "OPEN" && !pr.isDraft && !armed && fixes === 0;
     // The PR's Jira tickets (model.js jiraKeys: branch, title, commit subjects), when config.json names a Jira.
@@ -361,7 +364,7 @@ export default class PullRequest extends View {
         jiraSearch(jiraUrl, tickets.map((x) => x.key)), true)))];
     const reviewers = (pr?.reviewRequests ?? []).map((r) => r.login ?? r.name ?? r.slug);
     const body = !where.branch ? div().text_color(t.muted).child("Pas de branche git ici.")
-      : this.error ? div().text_color(t.ansi1).child(this.error)
+      : this.error ? div().text_color(red).child(this.error)
       : !pr ? v_flex().child(div().text_color(t.muted).child(this.loading ? "Recherche de la PR…" : `Pas de PR pour ${where.branch}.`))
         .when(Boolean(jiraRow) || this.deployed.length > 0, (e) => e.child(table([this.deployed.length > 0 && deployedRow, jiraRow])))
         .when(!this.loading, (e) => e.child(h_flex().pt(12).child(button("pr-create", "Créer la PR", (cx) => this.act(cx, "Création", ["gh", "pr", "create", "--web"], { cwd: where.cwd, on: where.on })))))
@@ -400,7 +403,7 @@ export default class PullRequest extends View {
     // Each label's color, dot and rank: what needs me first, finished PRs last.
     // « à toi » is violet everywhere (chip, section, the band's me cell, the status bar): red is the band's ko, a
     // failure the watch fixes itself.
-    const looks = { "à toi": [violetText, "ko"], erreur: [t.ansi1, "ko"], "pas de clone local": [t.blocked, "ko"],
+    const looks = { "à toi": [violetText, "ko"], erreur: [red, "ko"], "pas de clone local": [alarm, "ko"],
       "agent en cours": [t.working, "running"], "en attente": [t.muted, "idle"], brouillon: [t.dim, "idle"], "en pause": [t.dim, "idle"], ok: [t.done, "ok"],
       // The chips of an ok PR (model.js chipLabel): who acts next. Orange as the band's wait cell: a human must act.
       "attend relecture": [t.working, "idle"], "prête à merger": [t.done, "ok"], "squash à venir": [t.muted, "idle"], "merge armé": [t.done, "ok"] };
@@ -460,7 +463,7 @@ export default class PullRequest extends View {
           (cx) => this.act(cx, "Passage en revue", ["gh", "pr", "ready", entry.url], { timeout: 30000 }, askRound)),
         can.arm === "arm" && action(`arm-${k}`, "Merger quand tout est vert", () => armMerge(k, entry.head)),
         can.arm === "disarm" && action(`arm-${k}`, "Désarmer le merge", disarm),
-        can.arm === "refused" && action(`arm-${k}`, `Effacer le refus du merge`, disarm, t.ansi1),
+        can.arm === "refused" && action(`arm-${k}`, `Effacer le refus du merge`, disarm, red),
         // Last and muted: a force push, secondary to the merge (rowActions says when it shows).
         can.squash && guarded(`squash-${k}`, `Squasher ${entry.fixups} fixup!`, "Confirmer le push forcé",
           () => requestSquash(k), t.muted),
@@ -567,12 +570,12 @@ export default class PullRequest extends View {
         // status-jc's « agent qa lancé sur 1a2b3c4d »: the commit goes to the tooltip, nobody reads a sha in passing.
         .when(Boolean(why) && !folded, (e) => e.child(div().id(`why-${k}`).text_size(11).text_color(t.dim).tooltip(why).child(why.replace(/ sur [0-9a-f]{7,40}\b/g, ""))))
         .when(actions.length > 0, (e) => e.child(h_flex().gap(6).flex_wrap().pt(4).children(actions)))
-        .when(Boolean(merges[k]?.refused && merges[k]?.error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`merge refusé : ${merges[k].error}`)))
-        .when(Boolean(entry.error), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(entry.error)))
+        .when(Boolean(merges[k]?.refused && merges[k]?.error), (e) => e.child(div().text_size(11).text_color(red).child(`merge refusé : ${merges[k].error}`)))
+        .when(Boolean(entry.error), (e) => e.child(div().text_size(11).text_color(red).child(entry.error)))
         .when(pending(k), (e) => e.child(div().text_size(11).text_color(t.dim).child("ouverture…")))
         .when(Boolean(squashes[k]) && squashes[k].state !== "error", (e) => e.child(squashLine(squashes[k], `squash-line-${k}`)))
-        .when(squashes[k]?.state === "error", (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`squash refusé : ${squashes[k].error}`)))
-        .when(Boolean(opens[k]?.error) && !pending(k), (e) => e.child(div().text_size(11).text_color(t.ansi1).child(opens[k].error)));
+        .when(squashes[k]?.state === "error", (e) => e.child(div().text_size(11).text_color(red).child(`squash refusé : ${squashes[k].error}`)))
+        .when(Boolean(opens[k]?.error) && !pending(k), (e) => e.child(div().text_size(11).text_color(red).child(opens[k].error)));
     };
     // The view's own registry: status-jc rewrites pr-watch every round and would drop it.
     const hideDrafts = Boolean(shared("pr-watch-view")?.hideDrafts);
@@ -654,7 +657,7 @@ export default class PullRequest extends View {
         .child(div().id(`aside-title-${d.key}`).flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).tooltip([d.title, "clic droit : ses actions"].filter(Boolean).join("\n")).child(d.title))
         // The space opening (status-jc's opener) can take a while (wt switch) or fail: said on the row.
         .when(pending(d.key), (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child("ouverture…")))
-        .when(Boolean(opens[d.key]?.error) && !pending(d.key), (e) => e.child(div().id(`aside-err-${d.key}`).flex_none().text_size(11).text_color(t.ansi1).tooltip(opens[d.key].error).child("échec")))
+        .when(Boolean(opens[d.key]?.error) && !pending(d.key), (e) => e.child(div().id(`aside-err-${d.key}`).flex_none().text_size(11).text_color(red).tooltip(opens[d.key].error).child("échec")))
         .child(rowButton(`aside-work-${d.key}`, "Ouvrir un space sur sa branche : la surveillance la reprend", () => askWork(d.key))
           .child(svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.muted)));
     };
@@ -673,7 +676,7 @@ export default class PullRequest extends View {
       ...(aside.length && asideOpen ? aside.map(asideRow) : []),
       ...(query && !sections.length && !aside.length ? [div().px(8).pt(12).text_size(12).text_color(t.dim).child(`Aucune PR ne correspond à « ${query} »`)] : []),
     ];
-    const watch = [strip, filterField, reg?.error ? div().pt(6).text_size(11).text_color(t.ansi1).child(reg.error) : null, div().h(4), ...items].filter(Boolean);
+    const watch = [strip, filterField, reg?.error ? div().pt(6).text_size(11).text_color(red).child(reg.error) : null, div().h(4), ...items].filter(Boolean);
     // The picked row's index among the body's children (the help, when open, comes first).
     const itemKeys = [
       ...(mine ? [null, ...mine.rows.map(([k]) => k)] : []), ...(restCount ? [null] : []),

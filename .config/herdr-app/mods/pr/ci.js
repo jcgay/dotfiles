@@ -196,7 +196,7 @@ export class Ci {
   }
 
   render(_cx, t) {
-    const now = Date.now();
+    const now = Date.now(), redText = readableOf(t.ansi1, t.hover, t.background); // on the hovered row too; dots keep t.ansi1
     const dot = (state) => state === "ok" ? div().size(7).rounded(4).flex_none().bg(t.done)
       : state === "ko" ? div().size(7).rounded(4).flex_none().bg(t.ansi1)
       : state === "idle" ? div().size(7).rounded(4).flex_none().border_1().border_color(t.dim)
@@ -221,11 +221,11 @@ export class Ci {
       // A red row has its buttons: its age goes to the tooltip, so the branch name keeps its room.
       const red = r.state === "ko";
       return v_flex().gap(2)
-        .child(h_flex().id(`ci-row-${key}`).gap(8).items_center().cursor_pointer().hover((s) => s.opacity(0.8))
+        .child(h_flex().id(`ci-row-${key}`).gap(8).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
           .tooltip(red ? `Ouvrir le build (fini ${age})` : "Ouvrir le build").on_click(() => exec("open", [r.url]))
           .child(dot(r.state))
           .child(div().flex_1().min_w(0).truncate().child(r.branch))
-          .child(div().flex_none().text_color(red ? t.ansi1 : t.foreground).child(`#${r.number} ${word}`))
+          .child(div().flex_none().text_color(red ? redText : t.foreground).child(`#${r.number} ${word}`))
           .when(!red, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(age)))
           .when(red, (e) => e
             .child(icon(`ci-log-${key}`, svg("mods/workspace-chrome/file-text.svg").size(13), r.red ? `Ouvrir le run ${r.red[0]?.workflow ?? ""}` : "Log Jenkins", () => exec("open", [r.red ? r.url : `${r.url}console`])))
@@ -242,7 +242,7 @@ export class Ci {
       : this.groups.map((g) => v_flex().gap(6).pb(12)
         .child(div().font_semibold().child(repoLabel(g.repo, this.owners)))
         .children(g.rows.map(row)));
-    const body = [this.error ? div().pb(10).text_color(t.ansi1).child(this.error) : null, ...list].filter(Boolean);
+    const body = [this.error ? div().pb(10).text_color(redText).child(this.error) : null, ...list].filter(Boolean);
 
     const header = h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child("CI des branches longues")).child(div().flex_1())
