@@ -1,0 +1,14 @@
+# ballast on the shared QA Docker hosts (Work class)
+alias ballastsw 'ballast --host tcp://dockersw.vidal.net:4243'
+alias ballastbo 'ballast --host tcp://dockerbo.vidal.net:4243'
+
+# ballast reads TLS files as ca.pem/cert.pem/key.pem only: a Docker context
+# copies the dockersw2 certificates under those names.
+function ballastsw2 --description 'ballast on dockersw2'
+    if not docker context inspect dockersw2 >/dev/null 2>&1
+        docker context create dockersw2 \
+            --docker "host=tcp://dockersw2.vidal.net:2376,ca=$DOCKERSW2_CACERT,cert=$DOCKERSW2_CERT,key=$DOCKERSW2_KEY" >/dev/null
+        or return
+    end
+    ballast --context dockersw2 $argv
+end
