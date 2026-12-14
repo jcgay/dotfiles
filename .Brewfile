@@ -92,6 +92,7 @@ brew "ctop"
 brew "dive"
 brew "moul/moul/docker-diff"
 brew "docker-agent"
+cask "jcgay/jcgay/ballast"
 
 # ─── golang/install.sh ─────────────────────────────────────────────────────
 brew "go"
