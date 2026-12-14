@@ -26,7 +26,7 @@ async function one(key, armed) {
   // A 404 means no Jenkinsfile; any other failure must not let the PR merge without its build.
   const file = await exec("gh", ["api", `repos/${repo}/contents/Jenkinsfile?ref=${view.headRefOid}`, "--silent"], { timeout: 60000 });
   if (file.code !== 0 && !/HTTP 404/.test(file.stderr)) return { drop: false, why: null, error: firstLine(file.stderr) ?? "gh api Jenkinsfile" };
-  const step = mergeStep(key, view, armed, { jenkinsfile: file.code === 0 });
+  const step = mergeStep(key, view, armed, { jenkinsfile: file.code === 0, reg: shared("pr-watch") });
   // Disarmed or re-armed while this round read gh: the panel's latest click wins over a toast or a merge.
   if (shared(ARMED)?.[key]?.at !== armed.at) return { drop: false };
   if (step.toast) notify({ title: step.toast, body: url, level: "warning" });

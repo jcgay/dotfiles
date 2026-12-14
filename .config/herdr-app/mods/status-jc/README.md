@@ -190,7 +190,10 @@ Le bouton « Merger quand tout est vert » du résumé de la PR (panneau `pr`) �
 | un commit `fixup!`, `amend!` ou `squash!` | désarmée, toast |
 | aucun check, un check en cours ou en échec | on attend (`why` le dit au panneau) ; un build instable relancé peut repasser vert |
 | un `Jenkinsfile` au commit de tête, mais Jenkins n'a pas encore rapporté (build en file) | on attend |
-| tout vert | `gh pr merge --rebase --match-head-commit <head armé>` ; succès : désarmée, toast « fusionnée » (un échec sur une PR déjà `MERGED` compte comme un succès) ; refus : toast « merge refusé », l'entrée reste avec `refused` et l'erreur, plus jamais retentée, jusqu'à **Effacer** dans le panneau |
+| PR armée avant tout tour de la surveillance depuis l'armement (`shared("pr-watch").at` ≤ `at`), absente de ses `prs` | on attend ce tour : une PR qu'on vient d'ouvrir n'y est pas encore ; après, absente, elle merge sur ses seuls checks (raccourci : une PR que `gh search` n'indexe pas encore à ce tour aussi) |
+| PR suivie (`shared("pr-watch").prs`), surveillance coupée ou PR en pause | on attend, `why` le dit : aucun agent ne remplira la bande (allumer la surveillance ou merger à la main) |
+| PR suivie : son entrée n'a pas encore vu le commit de tête, ou une case rev, qa, demo, risk ou appr n'est ni `ok` ni `skip`, ou est `skip` parce que son onglet s'est fermé sans commentaire (`silent`) | on attend, `why` nomme les étapes pas finies (« Merger quand tout est vert » veut dire toute la bande). git, jenk et sonar sont des checks, déjà attendus ci-dessus |
+| tout vert (checks, et bande si suivie) | `gh pr merge --rebase --match-head-commit <head armé>` ; succès : désarmée, toast « fusionnée » (un échec sur une PR déjà `MERGED` compte comme un succès) ; refus : toast « merge refusé », l'entrée reste avec `refused` et l'erreur, plus jamais retentée, jusqu'à **Effacer** dans le panneau |
 | `gh pr view` échoue | toujours armée, `error` gardée, sans toast |
 
 En fin de tour, `applyResults` ne modifie une entrée que si son `at` n'a pas changé : un désarmement ou un nouvel armement fait pendant le tour l'emporte. Le tour revérifie aussi `at` juste avant un toast ou un merge. Un bail `shared("pr-merge-lease")`, renouvelé à chaque PR, évite deux merges par deux copies du mod.

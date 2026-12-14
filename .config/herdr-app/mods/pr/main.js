@@ -23,7 +23,7 @@ const STEP_HELP = {
   demo: "/pr-demo : une démo postée sur la PR (si AGENTS.md ou CLAUDE.md a une section ## Demo)",
   risk: "/pr-risk : le risque de la PR et s'il faut une revue humaine",
   appr: "l'approbation d'un relecteur sur GitHub (inutile quand pr-risk demande 0 revue humaine sur ce code), puis le squash des fixup!",
-  merge: "le merge armé (« Merger quand tout est vert ») : rebase and merge dès que tout est vert",
+  merge: "le merge armé (« Merger quand tout est vert ») : rebase and merge une fois les checks verts et ses cases rev, qa, demo, risk et appr faites (ou jamais faites dans ce dépôt ; fermées sans commentaire, elles bloquent)",
 };
 const STATE_HELP = {
   ok: "fait", run: "en cours : un agent, la CI ou le merge armé", wait: "attend une approbation humaine",
@@ -42,7 +42,7 @@ const LABEL_HELP = {
   "attend relecture": "la surveillance a tout fait ; un relecteur doit approuver la PR sur GitHub",
   "prête à merger": "approuvée (ou pr-risk : 0 revue humaine), CI verte : reste le merge (« Merger quand tout est vert » l'arme)",
   "squash à venir": "approuvée : la surveillance squashe ses fixup! au prochain tour, puis elle sera prête à merger",
-  "merge armé": "le merge part dès que tous les checks sont verts",
+  "merge armé": "le merge part dès que les checks sont verts et toutes les étapes de la bande faites",
 };
 
 function location() {
@@ -313,7 +313,7 @@ export default class PullRequest extends View {
           .when(Boolean(c.url), (r) => r.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => exec("open", [c.url])))
           .child(dot(c.state)).child(div().flex_1().min_w(0).truncate().child(c.name)))))];
 
-    // Armed merge: status-jc (mods/status-jc/merge.js, ARMED) merges it once every check is green; the panel only arms and disarms.
+    // Armed merge: status-jc (mods/status-jc/merge.js, ARMED) merges it once every check is green and, when watched, its band done; the panel only arms and disarms.
     const armedAll = shared("pr-merge") ?? {};
     const mergeRepo = pr && /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(pr.url)?.[1];
     const mergeKey = mergeRepo && `${mergeRepo}#${pr.number}`, armed = mergeKey && armedAll[mergeKey];
@@ -379,8 +379,13 @@ export default class PullRequest extends View {
         .child(table([buildRow, deployedRow, checksRow, squashRow, mergeRow, jiraRow]))
         .when(pr.state === "OPEN" && pr.isDraft, (e) => e.child(h_flex().pt(12).child(button("pr-ready", "Prête pour review",
           (cx) => this.act(cx, "Passage en revue", ["gh", "pr", "ready", pr.url], { timeout: 30000 }, askRound)))))
-        .when(canArm, (e) => e.child(h_flex().pt(12).child(button("pr-arm", "Merger quand tout est vert",
-          () => setShared("pr-merge", { ...(shared("pr-merge") ?? {}), [mergeKey]: { head: pr.headRefOid, at: Date.now(), why: null, error: null } })))))
+        // Not in the watch's prs (not mine, or still in hidden until the round after leaving draft): status-jc then waits
+        // for its next round, and merges on the checks alone if the PR is still unwatched (merge.js).
+        .when(canArm, (e) => { const watched = Boolean(shared("pr-watch")?.prs?.[mergeKey]);
+          return e.child(h_flex().pt(12).child(button("pr-arm", watched ? "Merger quand tout est vert" : "Merger quand la CI est verte",
+            () => setShared("pr-merge", { ...(shared("pr-merge") ?? {}), [mergeKey]: { head: pr.headRefOid, at: Date.now(), why: null, error: null } }))
+            .tooltip(watched ? "rebase and merge une fois les checks verts et les étapes rev, qa, demo, risk et appr faites"
+              : "PR hors surveillance : seuls les checks comptent (une PR que la surveillance prend d'ici son prochain tour attend aussi sa bande)"))); })
         .child(div().pt(8).text_size(11).text_color(t.muted)
           .child(`${pr.headRefName} → ${pr.baseRefName}${reviewers.length ? ` · revue demandée à ${reviewers.join(", ")}` : ""}`));
 
@@ -700,7 +705,7 @@ export default class PullRequest extends View {
       .child(section("Boutons"))
       .child(legend([
         ["− +", "règle combien d'agents de surveillance tournent à la fois (1 à 9, 3 par défaut) ; en baisser le nombre n'arrête pas ceux en cours"],
-        ["actions", "sous une PR quand elles servent : passer prête pour review (et lancer un tour), squasher les fixup! (en dernier : seulement sur un brouillon, une PR approuvée ou la ligne choisie au clavier ; push forcé, un second clic confirme), merger quand tout est vert (rebase and merge dès que tous les checks passent) ou désarmer"],
+        ["actions", "sous une PR quand elles servent : passer prête pour review (et lancer un tour), squasher les fixup! (en dernier : seulement sur un brouillon, une PR approuvée ou la ligne choisie au clavier ; push forcé, un second clic confirme), merger quand tout est vert (rebase and merge dès que les checks passent et que la bande est finie : reviews, qa, demo, pr-risk, approbation) ou désarmer"],
         [svg("mods/workspace-chrome/terminal.svg").size(14).text_color(t.dim), "ouvre un space Claude dans le worktree de la PR (une PR prête est mise en pause tant qu'il est ouvert)"],
         [h_flex().gap(4).child(svg("mods/pr/pause.svg").size(13).text_color(t.dim)).child(svg("mods/pr/play.svg").size(13).text_color(t.dim)), "met en pause ou reprend : rien n'est lancé sur une PR en pause"],
         ["clic droit", "sur une ligne, brouillon hors surveillance compris : un menu avec ses actions (passer prête pour review, merger, squasher, rebaser sur la base…), ouvrir la PR, travailler dessus, pause"],

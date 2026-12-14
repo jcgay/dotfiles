@@ -4,7 +4,7 @@ import { BUDGET, REVIEW, LABELS, checkoutsOf, noHuman, sonarFirst } from "./watc
 
 // The panel's labels, in the order decide() walks them.
 export const STEPS = ["git", "jenk", "sonar", "rev", "qa", "demo", "risk", "appr", "merge"];
-const REVIEWS = [["rev", "pr-review"], ["qa", "qa"], ["demo", "pr-demo"], ["risk", "pr-risk"]];
+export const REVIEWS = [["rev", "pr-review"], ["qa", "qa"], ["demo", "pr-demo"], ["risk", "pr-risk"]];
 
 // One state per case: ok, run (an agent or the CI works), wait (a human must approve), ko (failing, the watch fixes it),
 // me (the watch gave up), todo, skip (this repo never runs it). A draft gets git, jenk and sonar only: no review runs on it.
