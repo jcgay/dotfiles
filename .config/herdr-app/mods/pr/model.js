@@ -18,6 +18,24 @@ export function checks(rollup) {
   });
 }
 
+// The branch a build belongs to when it is not `branch`'s own, else null: a new branch without a commit of its own
+// carries the checks of the branch it was cut from.
+export const otherJob = (jobPath, branch) => [branch, encodeURIComponent(branch)].some((n) => jobPath.endsWith(`/${n}`)) ? null
+  : jobPath.split("/").pop().replaceAll("%2F", "/");
+
+// A branch without a PR, asked with `gh api graphql`: its last pushed commit carries the same rollup as a PR's.
+// shortcut: the first 100 checks only (10 at most on our repos), paginate if a commit ever has more.
+export const BRANCH_QUERY = `query($owner: String!, $name: String!, $ref: String!) { repository(owner: $owner, name: $name) { url
+  ref(qualifiedName: $ref) { target { ... on Commit { statusCheckRollup { contexts(first: 100) { nodes {
+    ... on StatusContext { context state targetUrl } ... on CheckRun { name status conclusion detailsUrl } } } } } } } } }`;
+
+// Its answer → { url: the branch on GitHub, null when not pushed under this name, statusCheckRollup: for checks() }.
+export function branchInfo(json, branch) {
+  const { url, ref } = JSON.parse(json).data.repository;
+  return { url: ref ? `${url}/tree/${branch.split("/").map(encodeURIComponent).join("/")}` : null,
+    statusCheckRollup: ref?.target?.statusCheckRollup?.contexts.nodes ?? [] };
+}
+
 // checks() without the ones pointing at `build` (the Build row shows it); another Jenkins job stays.
 export function otherChecks(list, build) {
   return list.filter((c) => { const j = jenkinsBuild(c.url); return !(j && build && j.jobPath === build.jobPath && j.number === build.number); });

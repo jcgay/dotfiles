@@ -4,8 +4,8 @@ import { spaces, panes, agents, focused, exec, theme, layout, run, shared, setSh
 import { Ci } from "./ci.js";
 import { Ports } from "./ports.js";
 import { WatchMenu, openRowMenu, requestWork, togglePause, armMerge, dropMerge, requestSquash, askRound } from "./menu.js";
-import { parseConfig } from "./ci-model.js";
-import { moveSel, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, readableOf, jiraKeys, jiraSearch } from "./model.js";
+import { parseConfig, remoteRepo } from "./ci-model.js";
+import { moveSel, BRANCH_QUERY, branchInfo, otherJob, jenkinsBuild, checks, otherChecks, summary, minutes, deploymentsFor, parseContainers, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, violetOf, readableOf, jiraKeys, jiraSearch } from "./model.js";
 
 // How many spaces, checkouts and Jenkins builds the caches keep.
 const KEEP = 30;
@@ -94,7 +94,7 @@ export default class PullRequest extends View {
     // Enter in the field: the first match, as a click on its row.
     // Only left-aside drafts match: Enter opens the first on GitHub (they are out of the arrow keys).
     this.query.on("submit", () => { const k = this.keys?.[0]; if (k) this.openKey?.(k); else if (this.query.value().trim() && this.asideFirst) exec("open", [this.asideFirst.url]); });
-    this.context = null; this.pr = null; this.build = null; this.error = null; this.loading = false; this.note = null; this.checksOpen = false;
+    this.context = null; this.pr = null; this.branch = null; this.build = null; this.error = null; this.loading = false; this.note = null; this.checksOpen = false;
     this.confirms = {}; // action id -> time of its first click (squash pushes with --force: a second click confirms)
     this.deployed = []; this.scan = { at: 0, list: null, pending: null };
     // Last state of each space or pane seen, shown at once when it comes back while a refresh runs;
@@ -156,7 +156,7 @@ export default class PullRequest extends View {
     const where = location(), context = key();
     if (context !== this.context) {
       const seen = this.seen.get(context);
-      Object.assign(this, { context, pr: null, build: null, error: null, deployed: [] }, seen);
+      Object.assign(this, { context, pr: null, branch: null, build: null, error: null, deployed: [] }, seen);
     }
     if (!where.cwd || !where.branch) { this.loading = false; return; }
     this.loading = true;
@@ -176,14 +176,26 @@ export default class PullRequest extends View {
       const repo = this.repo(where), scan = repo.then((name) => name && this.containers(force));
       try {
         const r = await exec("gh", ["pr", "view", ...(where.detached ? [where.branch] : []), "--json", FIELDS], { cwd: where.cwd, on: where.on, timeout: 20000 });
-        let pr = null, error = null;
+        let pr = null, branch = null, error = null;
+        const failure = (x) => (x.stderr || x.stdout).trim().split("\n")[0];
         if (r.code === 0) pr = JSON.parse(r.stdout);
-        else if (!/no (open )?pull requests? found/i.test(r.stderr)) error = (r.stderr || r.stdout).trim().split("\n")[0];
-        const jenkins = pr && checks(pr.statusCheckRollup).map((c) => jenkinsBuild(c.url)).find(Boolean);
+        else if (!/no (open )?pull requests? found/i.test(r.stderr)) error = failure(r);
+        else {
+          // No PR: the branch's own page and checks, in the repo of the remote it tracks (a fork's branch is not in
+          // gh's default repo), else in the one gh fills in for {owner} and {repo}.
+          const at = { cwd: where.cwd, on: where.on, timeout: 20000 };
+          const remote = await exec("sh", ["-c", 'git remote get-url "$(git config "branch.$1.remote" || echo origin)"', "sh", where.branch], at).catch(() => null);
+          const [owner, name] = (remoteRepo(remote?.stdout) ?? "{owner}/{repo}").split("/");
+          const b = await exec("gh", ["api", "graphql", "-F", `owner=${owner}`, "-F", `name=${name}`, "-f", `ref=refs/heads/${where.branch}`, "-f", `query=${BRANCH_QUERY}`], at)
+            .catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+          // « Pas de PR » is known: a failure keeps what the branch showed, with the error under it.
+          branch = b.code === 0 ? branchInfo(b.stdout, where.branch) : { statusCheckRollup: [], ...this.seen.get(context)?.branch, error: failure(b) };
+        }
+        const jenkins = checks((pr ?? branch)?.statusCheckRollup).map((c) => jenkinsBuild(c.url)).find(Boolean);
         const id = jenkins && `${jenkins.jobPath}#${jenkins.number}`, done = id && this.builds.get(id);
         // The build already shown stays until jk answers, if it is still this one.
         const prev = this.seen.get(context)?.build;
-        show({ pr, error, build: !jenkins ? null : done ?? (prev && `${prev.jobPath}#${prev.number}` === id ? prev : null) });
+        show({ pr, branch, error, build: !jenkins ? null : done ?? (prev && `${prev.jobPath}#${prev.number}` === id ? prev : null) });
         await Promise.all([
           // A jk failure, unreadable JSON included, marks the build unreachable but keeps the PR.
           jenkins && !done && exec("jk", ["run", "view", jenkins.jobPath, String(jenkins.number), "--json"], { timeout: 20000 })
@@ -196,7 +208,7 @@ export default class PullRequest extends View {
           repo.then(async (name) => show({ deployed: name
             ? deploymentsFor(await scan, { repo: name, branch: pr?.headRefName ?? where.branch, pr: pr?.number, title: pr?.title }) : [] })),
         ]);
-      } catch (e) { show({ pr: null, build: null, deployed: [], error: String(e?.message ?? e) }); }
+      } catch (e) { show({ pr: null, branch: null, build: null, deployed: [], error: String(e?.message ?? e) }); }
       if (live() && key() === context) this.loading = false;
       cx.notify();
     });
@@ -259,7 +271,7 @@ export default class PullRequest extends View {
     const state = pr && (pr.isDraft ? ["Brouillon", t.muted] : pr.state === "MERGED" ? ["Mergée", t.ansi5] : pr.state === "CLOSED" ? ["Fermée", red] : ["Ouverte", t.done]);
     const review = pr && ({ APPROVED: ["Approuvée", t.done], CHANGES_REQUESTED: ["Changements demandés", alarm], REVIEW_REQUIRED: ["Revue attendue", t.muted] }[pr.reviewDecision]);
     // An unreachable build shows no result: its check stays in the list.
-    const list = pr ? otherChecks(checks(pr.statusCheckRollup), b && !b.unreachable ? b : null) : [], sum = summary(list);
+    const list = otherChecks(checks((pr ?? this.branch)?.statusCheckRollup), b && !b.unreachable ? b : null), sum = summary(list);
     const running = b && !b.unreachable && b.status !== "completed";
     const link = (id, url) => h_flex().id(id).role("link").accessibility_label(url).min_w(0).cursor_pointer().text_color(t.accent).hover((s) => s.opacity(0.8))
       .on_click(() => exec("open", [url])).child(div().flex_1().min_w(0).truncate().child(url.replace(/^https?:\/\//, "")));
@@ -289,17 +301,19 @@ export default class PullRequest extends View {
       ? action(id, confirm, (cx) => { delete this.confirms[id]; onConfirm(cx); }, alarm)
       // The repaint at the end of the window puts the label back, or a stale "Confirmer" would only arm it again.
       : action(id, text, (cx) => { this.confirms[id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }, color);
+    // Without a PR the build may be the parent branch's: named, and no rerun, which would start that branch's job.
+    const other = b && this.branch ? otherJob(b.jobPath, where.branch) : null;
     const buildRow = b && ["Build", b.unreachable ? div().text_color(t.dim).child("Jenkins injoignable (VPN ?)")
       : v_flex().gap(3)
         .child(h_flex().id("build-link").gap(8).items_center()
           .when(Boolean(b.url), (r) => r.cursor_pointer().hover((s) => s.opacity(0.8)).tooltip("Ouvrir le build Jenkins").on_click(() => exec("open", [b.url])))
           .child(dot(running ? "running" : b.result === "SUCCESS" ? "ok" : "ko"))
-          .child(div().flex_1().min_w(0).truncate().child(`#${b.number} ${running ? "en cours" : ({ SUCCESS: "réussi", FAILURE: "échec", UNSTABLE: "instable", ABORTED: "annulé" }[b.result] ?? (b.result ?? "").toLowerCase())}`))
+          .child(div().flex_1().min_w(0).truncate().child(`#${b.number} ${running ? "en cours" : ({ SUCCESS: "réussi", FAILURE: "échec", UNSTABLE: "instable", ABORTED: "annulé" }[b.result] ?? (b.result ?? "").toLowerCase())}${other ? ` · build de ${other}` : ""}`))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(running
             ? `${minutes(Date.now() - Date.parse(b.startTime))} / ~${minutes(b.estimatedDurationMs)}`
             : minutes(b.durationMs)))
           .when(Boolean(b.url), (r) => r.child(icon("pr-jenkins", svg("mods/workspace-chrome/file-text.svg").size(13), "Log Jenkins", () => exec("open", [`${b.url}console`]))))
-          .when(!running && b.result !== "SUCCESS", (r) => r.child(icon("pr-rerun", svg("mods/pr/rerun.svg").size(13), "Relancer le build",
+          .when(!running && b.result !== "SUCCESS" && !other, (r) => r.child(icon("pr-rerun", svg("mods/pr/rerun.svg").size(13), "Relancer le build",
             (cx) => this.act(cx, "Relance", ["jk", "run", "rerun", b.jobPath, String(b.number)], { timeout: 30000 })))))
         .when(Boolean(b.tests?.total), (e) => e.child(div().text_size(11).text_color(b.tests.failed ? red : t.muted)
           .child(`${b.tests.total} tests · ${b.tests.failed} en échec · ${b.tests.skipped} ignorés`)))];
@@ -365,9 +379,14 @@ export default class PullRequest extends View {
     const reviewers = (pr?.reviewRequests ?? []).map((r) => r.login ?? r.name ?? r.slug);
     const body = !where.branch ? div().text_color(t.muted).child("Pas de branche git ici.")
       : this.error ? div().text_color(red).child(this.error)
-      : !pr ? v_flex().child(div().text_color(t.muted).child(this.loading ? "Recherche de la PR…" : `Pas de PR pour ${where.branch}.`))
-        .when(Boolean(jiraRow) || this.deployed.length > 0, (e) => e.child(table([this.deployed.length > 0 && deployedRow, jiraRow])))
-        .when(!this.loading, (e) => e.child(h_flex().pt(12).child(button("pr-create", "Créer la PR", (cx) => this.act(cx, "Création", ["gh", "pr", "create", "--web"], { cwd: where.cwd, on: where.on })))))
+      : !pr ? v_flex()
+        .when(Boolean(this.branch), (e) => e.child(div().id("branch-open").text_size(15).font_semibold()
+          .when(Boolean(this.branch.url), (x) => x.role("link").accessibility_label(`Ouvrir ${where.branch} sur GitHub`).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip("Ouvrir la branche sur GitHub").on_click(() => exec("open", [this.branch.url])))
+          .child(where.branch)))
+        .child(div().text_color(t.muted).child(this.branch ? (this.branch.url === null ? "Pas de PR · pas poussée sous ce nom" : "Pas de PR") : "Recherche de la PR…"))
+        .when(Boolean(this.branch?.error), (e) => e.child(div().text_size(11).text_color(red).child(this.branch.error)))
+        .when(Boolean(b || sum || jiraRow) || this.deployed.length > 0, (e) => e.child(table([buildRow, this.deployed.length > 0 && deployedRow, checksRow, jiraRow])))
+        .when(Boolean(this.branch), (e) => e.child(h_flex().pt(12).child(button("pr-create", "Créer la PR", (cx) => this.act(cx, "Création", ["gh", "pr", "create", "--web"], { cwd: where.cwd, on: where.on })))))
       : v_flex()
         .child(div().id("pr-open").text_size(15).font_semibold().cursor_pointer().hover((s) => s.opacity(0.8))
           .tooltip("Ouvrir la PR sur GitHub").on_click(() => exec("open", [pr.url])).child(pr.title))
@@ -728,7 +747,7 @@ export default class PullRequest extends View {
     // One refresh per panel: Rafraîchir asks gh again for the shown branch, ↻ asks status-jc for a watch round.
     const header = this.view === "pr"
       ? h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Pull request")).child(div().flex_1())
+        .child(div().font_semibold().child(this.branch ? "Branche" : "Pull request")).child(div().flex_1())
         .when(this.loading, (e) => e.child(div().text_size(11).text_color(t.dim).child("…")))
         .child(div().id("pr-refresh").text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.refresh(cx, true); cx.notify(); }).child("Rafraîchir"))
       : h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)

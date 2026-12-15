@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/pr/model.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, readableOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote, processName } from "./model.js";
+import { branchInfo, otherJob, jenkinsBuild, checks, otherChecks, summary, minutes, parseContainers, deploymentsFor, deployKey, watchBranch, remember, clockText, workLook, rowActions, bandStates, nextRound, isDraft, hiddenDraft, sessionOf, watchSections, spaceShowing, realFolder, parseIcons, repoLetter, matchesFilter, chipLabel, menuItems, violetOf, readableOf, jiraKey, jiraKeys, jiraSearch, processRows, mainPort, stopState, STUCK_MS, processTip, portMatches, pidCheck, killNote, processName } from "./model.js";
 
 test("jenkins build url", () => {
   assert.deepEqual(jenkinsBuild("https://jenkins.vidal.net/job/team.software/job/github/job/arthur/job/PR-5459/1/display/redirect"),
@@ -400,4 +400,25 @@ test("processName: what an interpreter runs, else the command", () => {
   assert.equal(processName({ command: "Python", args: "/usr/bin/python3 -m http.server 8000" }), "http.server");
   assert.equal(processName({ command: "codebase-m", args: "/opt/bin/codebase-memory-mcp serve" }), "codebase-m");
   assert.equal(processName({ command: "java", args: undefined }), "java");
+});
+
+test("a branch without a PR: its GitHub page and the checks of its last pushed commit", () => {
+  const reply = (ref) => JSON.stringify({ data: { repository: { url: "https://github.com/o/r", ref } } });
+  const nodes = [
+    { name: "Sonar", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://s/1" },
+    { name: "build", status: "IN_PROGRESS", conclusion: null, detailsUrl: "https://a/2" },
+    { context: "jenkins/branch", state: "SUCCESS", targetUrl: "https://j/job/r/job/x/79/display/redirect" },
+  ];
+  const info = branchInfo(reply({ target: { statusCheckRollup: { contexts: { nodes } } } }), "feat/a#b");
+  assert.equal(info.url, "https://github.com/o/r/tree/feat/a%23b");
+  assert.deepEqual(checks(info.statusCheckRollup).map((c) => c.state), ["ko", "running", "ok"]);
+  assert.deepEqual(branchInfo(reply({ target: { statusCheckRollup: null } }), "x"), { url: "https://github.com/o/r/tree/x", statusCheckRollup: [] });
+  assert.deepEqual(branchInfo(reply(null), "x"), { url: null, statusCheckRollup: [] }); // never pushed
+});
+
+test("a build that is another branch's: its name, null for the branch's own", () => {
+  assert.equal(otherJob("t/github/arthur/master", "feat/x"), "master");
+  assert.equal(otherJob("t/github/arthur/release%2Fv4", "feat/x"), "release/v4");
+  assert.equal(otherJob("t/github/arthur/feat%2Fx", "feat/x"), null); // Jenkins encodes the job's name twice in its URL
+  assert.equal(otherJob("t/github/arthur/master", "master"), null);
 });
