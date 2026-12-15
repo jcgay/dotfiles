@@ -437,7 +437,7 @@ export function decide(s, entry, tab, ctx) {
       const done = REVIEW.filter((r) => s.markers.has(r));
       return out(LABELS.ok, [ci, done.length && `faits : ${done.join(", ")}`, !s.approved && noHuman(s) && "pr-risk : 0 revue humaine, merge à toi", silent.length && `fermés sans commentaire : ${silent.join(", ")}`,
         !ctx.hasDemo && !s.markers.has("pr-demo") && "pas de pr-demo (pas de section ## Demo dans AGENTS.md ni CLAUDE.md)",
-        !ctx.hasQa && !s.markers.has("qa") && "pas de qa (pas de .agents/qa/README.md sur la branche par défaut, ou skill testing-pull-requests de harnais absent)"].filter(Boolean).join(" ; "));
+        !ctx.hasQa && !s.markers.has("qa") && "pas de qa (pas de .agents/qa/README.md sur la branche de base de la PR, ou skill testing-pull-requests de harnais absent)"].filter(Boolean).join(" ; "));
     }
   }
 
