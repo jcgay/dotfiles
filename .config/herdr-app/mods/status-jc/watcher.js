@@ -106,32 +106,46 @@ const qaSkill = async () => (await exec("test", ["-f", `${home()}/.claude/harnai
 
 async function cloneOf(repo, clones) {
   const clone = await knownClone(repo, clones);
-  // Read on the default branch as last fetched, never the checked-out one: the clone may sit on a PR that adds the
+  // Read on origin's branches as last fetched, never the checked-out one: the clone may sit on a PR that adds the
   // Jenkinsfile or the "## Demo" section, and the repo has neither until it is merged. origin/HEAD is unset in some clones.
   const git = (...args) => exec("git", ["-C", clone, ...args]);
   let base = null;
   for (const ref of ["origin/HEAD", "origin/main", "origin/master"]) {
     if (clone !== null && (await git("rev-parse", "--verify", "-q", `${ref}^{commit}`)).code === 0) { base = ref; break; }
   }
-  const read = async (path) => {
-    if (base === null) return null;
-    const r = await git("show", `${base}:${path}`);
+  const read = async (path, ref = base) => {
+    if (ref === null) return null;
+    const r = await git("show", `${ref}:${path}`);
     return r.code === 0 ? r.stdout : null;
   };
-  const has = async (path) => base !== null && (await git("cat-file", "-e", `${base}:${path}`)).code === 0;
-  // harnais's testing-pull-requests runs on any repo that holds its .agents/qa/ contract, on a machine that has the skill
-  // (the Work class's ~/.claude/harnais, a symlink dangling until the harnais clone exists): else every head would start a
-  // QA agent that cannot run.
-  const hasQa = clone !== null && (await has(".agents/qa/README.md")) && (await qaSkill());
-  // pr-demo stops without a "## Demo" section telling how to start the app. No clone: kept, so its launch says "pas de clone local".
-  const demo = async (file) => /^## Demo\s*$/m.test((await read(file)) ?? "");
-  const hasDemo = clone === null || (await demo("AGENTS.md")) || (await demo("CLAUDE.md"));
-  // A PR adding the first CI is seen without CI.
-  const hasCi = (await has("Jenkinsfile")) || (await has(".github/workflows"));
-  // karadoc is arthur's module: only repos that hold it run it on its fixed ports
+  const has = async (path, ref = base) => ref !== null && (await git("cat-file", "-e", `${ref}:${path}`)).code === 0;
+  // CI, karadoc, demo and QA are read on the PR's base branch (merged code only, as above): a repo whose release branch
+  // carries them and its default branch does not (vidal-rules: release/v5 vs master) gets them on the PRs to that branch.
+  // Memoized per base for the round. A base never fetched is fetched once: the default branch's flags may not hold for it
+  // (master with .agents/qa/, release/v3 without). Only a failed fetch (offline) falls back to the default branch.
+  const bases = new Map();
+  const fetched = async (branch) => (await git("rev-parse", "--verify", "-q", `origin/${branch}^{commit}`)).code === 0;
+  const onBase = (branch) => {
+    if (!bases.has(branch)) bases.set(branch, (async () => {
+      const known = branch && clone !== null && ((await fetched(branch)) || ((await git("fetch", "-q", "origin", branch)).code === 0 && (await fetched(branch))));
+      const ref = known ? `origin/${branch}` : base;
+      // harnais's testing-pull-requests runs on any repo that holds its .agents/qa/ contract, on a machine that has the skill
+      // (the Work class's ~/.claude/harnais, a symlink dangling until the harnais clone exists): else every head would start a
+      // QA agent that cannot run.
+      const hasQa = clone !== null && (await has(".agents/qa/README.md", ref)) && (await qaSkill());
+      // pr-demo stops without a "## Demo" section telling how to start the app. No clone: kept, so its launch says "pas de clone local".
+      const demo = async (file) => /^## Demo\s*$/m.test((await read(file, ref)) ?? "");
+      const hasDemo = clone === null || (await demo("AGENTS.md")) || (await demo("CLAUDE.md"));
+      // A PR adding the first CI is seen without CI.
+      const hasCi = (await has("Jenkinsfile", ref)) || (await has(".github/workflows", ref));
+      // karadoc is arthur's module: only repos that hold it run it on its fixed ports
+      return { hasQa, hasDemo, hasCi, hasKaradoc: await has("karadoc", ref) };
+    })());
+    return bases.get(branch);
+  };
   // ⌨'s worktree, read before this round's launches: one created now shows at the next round.
   const listed = clone === null ? null : await exec("git", ["-C", clone, "worktree", "list", "--porcelain"]);
-  return { clone, hasQa, hasDemo, hasCi, hasKaradoc: await has("karadoc"), worktrees: listed?.code === 0 ? listed.stdout : "" };
+  return { clone, onBase, worktrees: listed?.code === 0 ? listed.stdout : "" };
 }
 
 // The watch's own worktree for branch, detached on origin/<branch>; dirty when an agent left work in it, busy (the
@@ -285,7 +299,7 @@ async function roundUnderLease(registry, cache, at, owners, leaseId) {
   const hidden = Object.fromEntries(aside.map((d) => [d.key, registry.prs?.[d.key] ?? registry.hidden?.[d.key]]).filter(([, e]) => e));
 
   const roundPrs = new Set(all.map((s) => s.number));
-  const karadocPrs = new Set(all.filter((s) => repos.get(s.repo).hasKaradoc).map((s) => s.number));
+  const karadocPrs = new Set((await Promise.all(all.map(async (s) => (await repos.get(s.repo).onBase(s.base)).hasKaradoc && s.number))).filter(Boolean));
   // A repo where Sonar never reported on any PR has no Sonar: its case is dotted, not green.
   const sonarRepos = new Set([...(registry.sonarRepos ?? []), ...all.filter((s) => s.sonar).map((s) => s.repo)]);
   const samples = []; // durations finished this round, for the step history
@@ -304,7 +318,8 @@ async function roundUnderLease(registry, cache, at, owners, leaseId) {
     const before = registry.prs[s.key] ?? registry.hidden?.[s.key] ?? emptyEntry();
     try {
       const busy = [...new Set([...heldTabs(all), ...launched])];
-      const { clone, hasQa, hasDemo, hasCi, hasKaradoc, worktrees } = repos.get(s.repo);
+      const { clone, onBase, worktrees } = repos.get(s.repo);
+      const { hasQa, hasDemo, hasCi, hasKaradoc } = await onBase(s.base);
       // paused read live: the PR panel's ⌨ may have paused this PR since the round started.
       const ctx = { now: Date.now(), on: isOn(), paused: (shared("pr-watch")?.paused ?? registry.paused ?? []).includes(s.key), slots: maxAgents() - busy.length, karadocFree: !hasKaradoc || !karadocHeld(busy, karadocPrs, roundPrs), hasQa, hasDemo, hasCi,
         // busy holds this round's launches: two PRs of one round are covered.
