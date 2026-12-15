@@ -301,8 +301,9 @@ export default class PullRequest extends View {
       ? action(id, confirm, (cx) => { delete this.confirms[id]; onConfirm(cx); }, alarm)
       // The repaint at the end of the window puts the label back, or a stale "Confirmer" would only arm it again.
       : action(id, text, (cx) => { this.confirms[id] = Date.now(); cx.timer.after(CONFIRM_MS + 50, (cx) => cx.notify()); }, color);
-    // Without a PR the build may be the parent branch's: named, and no rerun, which would start that branch's job.
-    const other = b && this.branch ? otherJob(b.jobPath, where.branch) : null;
+    // Without a PR the build may be the parent branch's, on a merged PR its base's: named, and no rerun, which would
+    // start that branch's job. An open PR has commits of its own.
+    const other = b && (pr ? pr.state !== "OPEN" : this.branch) ? otherJob(b.jobPath, pr?.headRefName ?? where.branch, pr?.number) : null;
     const buildRow = b && ["Build", b.unreachable ? div().text_color(t.dim).child("Jenkins injoignable (VPN ?)")
       : v_flex().gap(3)
         .child(h_flex().id("build-link").gap(8).items_center()

@@ -422,3 +422,9 @@ test("a build that is another branch's: its name, null for the branch's own", ()
   assert.equal(otherJob("t/github/arthur/feat%2Fx", "feat/x"), null); // Jenkins encodes the job's name twice in its URL
   assert.equal(otherJob("t/github/arthur/master", "master"), null);
 });
+
+test("a merged PR's build: its own PR-N job, or the base branch's after a fast-forward", () => {
+  assert.equal(otherJob("t/github/ordostruct/main", "claude/java-rewrite", 46), "main");
+  assert.equal(otherJob("t/github/ordostruct/PR-46", "claude/java-rewrite", 46), null);
+  assert.equal(otherJob("t/github/ordostruct/PR-4", "claude/java-rewrite", 46), "PR-4");
+});

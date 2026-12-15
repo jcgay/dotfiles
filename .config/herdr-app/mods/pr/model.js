@@ -18,9 +18,9 @@ export function checks(rollup) {
   });
 }
 
-// The branch a build belongs to when it is not `branch`'s own, else null: a new branch without a commit of its own
-// carries the checks of the branch it was cut from.
-export const otherJob = (jobPath, branch) => [branch, encodeURIComponent(branch)].some((n) => jobPath.endsWith(`/${n}`)) ? null
+// The branch a build belongs to when it is not `branch`'s own (nor its PR's, job PR-<pr>), else null: a new branch
+// without a commit of its own carries the checks of the branch it was cut from, a merged PR can carry its base's.
+export const otherJob = (jobPath, branch, pr) => [branch, encodeURIComponent(branch), `PR-${pr}`].some((n) => jobPath.endsWith(`/${n}`)) ? null
   : jobPath.split("/").pop().replaceAll("%2F", "/");
 
 // A branch without a PR, asked with `gh api graphql`: its last pushed commit carries the same rollup as a PR's.
