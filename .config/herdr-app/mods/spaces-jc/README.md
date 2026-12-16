@@ -4,10 +4,11 @@ Clone du mod `spaces` de Herdr (version 0.1.16, voir `cloned_from` dans `mod.jso
 
 ## Ce que le clone ajoute
 
-Deux choses :
+Trois choses :
 
 - un bouton dossier à gauche du `+` de l'en-tête, qui ouvre le mod [`projects`](../projects/README.md) (`⌘⇧O`) ; masquée en mode rail ;
-- l'avatar d'un space devient l'icône JetBrains du dépôt (`.idea/icon.svg`, `icon.png`, `icon_dark.svg`) au lieu de la lettre colorée, détaillé ci-dessous.
+- l'avatar d'un space devient l'icône JetBrains du dépôt (`.idea/icon.svg`, `icon.png`, `icon_dark.svg`) au lieu de la lettre colorée, détaillé ci-dessous ;
+- moins de processus `git` lancés, détaillé dans « Quand git est relu ».
 
 ## L'icône du dépôt
 
@@ -17,11 +18,20 @@ Deux choses :
 - Seuls les spaces locaux ont une icône : un space sur une autre machine garde sa lettre.
 - Les lignes de worktree rangées sous leur dépôt (`├─`, `└─`) n'ont pas d'avatar, icône ou pas : elles montrent le glyphe de branche, comme l'original.
 - Ce que chaque ligne dessine devant son nom est publié dans `shared("space.marks")` (`{ icon }`, `{ tree: true }` ou `{ letter, fill }`, par id de space, seulement quand ça change), pour que le panneau Ports du mod `pr` montre les mêmes icônes.
-- Une icône ajoutée ou changée apparaît au prochain passage git du space une fois le cache d'une minute expiré. En pratique entre une et deux minutes : le passage de secours (`FALLBACK`, 60 s) n'a lieu que fenêtre active, mais la fin d'une commande ou d'un tour d'agent dans le dépôt en déclenche un aussi.
+- Une icône ajoutée ou changée apparaît au prochain passage git du space une fois le cache d'une minute expiré. La fin d'une commande ou d'un tour d'agent dans le dépôt déclenche ce passage ; sinon c'est le passage de secours, toutes les 5 min (`WATCHED_FALLBACK`) et fenêtre active seulement.
+
+## Quand git est relu
+
+Sur cette machine, Sophos peut bloquer chaque lancement de programme : le clone en fait moins que l'original.
+
+- **Par space, 2 processus au lieu de 4** : un seul `git rev-parse` donne le dossier, le dépôt et la branche (`placeOf`), puis `git rev-list` l'avance et le retard. Si la réponse ne fait pas trois lignes (dossier dont le nom contient un retour à la ligne, branche sans commit, dépôt bare), il repose les questions une par une, comme l'original.
+- **Après une écriture dans le `.git` d'un dépôt** (surveillé par `watchFolder`), ses spaces sont relus tout de suite, puis au plus une fois toutes les 5 s (`WATCH_GAP`, `repoLooks`) : un fetch ou un rebase en écrit des dizaines. La dernière écriture est toujours relue.
+- **Passage de secours** : toutes les 5 min pour un dépôt local surveillé (`WATCHED_FALLBACK`), toutes les 60 s (`FALLBACK`) pour un space distant, un dépôt dont la surveillance a échoué ou un space dont la dernière lecture git a échoué.
+- Un nouveau space, un `cd`, la fin d'une commande ou d'un tour d'agent relisent tout de suite, comme l'original.
 
 ## Comment l'avatar est choisi
 
-`check()` lance déjà `git rev-parse --git-common-dir` pour chaque space. Quand le résultat finit par `/.git`, le dossier parent est le checkout principal, et `iconOf()` cherche l'icône là.
+`check()` lit déjà le `git-common-dir` de chaque space. Quand il finit par `/.git`, le dossier parent est le checkout principal, et `iconOf()` cherche l'icône là.
 
 ```mermaid
 flowchart TD
@@ -68,7 +78,8 @@ En cas de `main.js.conflict` : reporter à la main les changements dans `main.js
 
 | Fichier | Rôle |
 |---|---|
-| `main.js` | Le mod, original + `isDark`, `iconOf`, `copyIcon` |
+| `main.js` | Le mod, original + `isDark`, `iconOf`, `copyIcon`, `fallback` |
+| `place.js` | Lecture de la réponse de git et délai entre deux passages, testés par `place.test.mjs` |
 | `mod.json` | `cloned_from` : ce que `herdr-upstream` lit pour trouver l'original |
 | `icons/` | Copies des icônes, écrites par le mod. Pas committé |
 | `gpui-kit.d.ts`, `jsconfig.json` | Écrits par Herdr, ne pas committer |

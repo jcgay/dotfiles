@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { watchPath, errorLine } from "./open.js";
 import { roundLines, searchLine } from "./journal.js";
 import { appendJournal } from "./journal-file.js";
-import { readHint, searchSince, ownerArgs, signalsOf, withRiskTree, decide, emptyEntry, promptFor, repoOfRemote, undoLaunch, holdingTabs, karadocHeld, karadocHolder, appTaken, closing, stoppedQa, freshTabs, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, LABELS } from "./watch.js";
+import { readHint, searchSince, ownerArgs, refsOf, signalsOf, withRiskTree, decide, emptyEntry, promptFor, repoOfRemote, undoLaunch, holdingTabs, karadocHeld, karadocHolder, appTaken, closing, stoppedQa, freshTabs, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, LABELS } from "./watch.js";
 import { bandOf, measure, addSamples, clockOf, workOf } from "./pipeline.js";
 
 const MAX_AGENTS = 3; // default; the PR panel's header sets pr-watch.maxAgents
@@ -104,42 +104,61 @@ async function knownClone(repo, clones) {
 
 const qaSkill = async () => (await exec("test", ["-f", `${home()}/.claude/harnais/skills/testing-pull-requests/SKILL.md`])).code === 0;
 
-async function cloneOf(repo, clones) {
+async function cloneOf(repo, clones, branches, facts, hasSkill) {
   const clone = await knownClone(repo, clones);
   // Read on origin's branches as last fetched, never the checked-out one: the clone may sit on a PR that adds the
   // Jenkinsfile or the "## Demo" section, and the repo has neither until it is merged. origin/HEAD is unset in some clones.
   const git = (...args) => exec("git", ["-C", clone, ...args]);
-  let base = null;
-  for (const ref of ["origin/HEAD", "origin/main", "origin/master"]) {
-    if (clone !== null && (await git("rev-parse", "--verify", "-q", `${ref}^{commit}`)).code === 0) { base = ref; break; }
-  }
-  const read = async (path, ref = base) => {
-    if (ref === null) return null;
-    const r = await git("show", `${ref}:${path}`);
-    return r.code === 0 ? r.stdout : null;
+  // Every ref in one process: each launch may wait on the Mac's antivirus.
+  const refs = clone === null ? new Map()
+    : refsOf((await git("for-each-ref", "--format=%(objectname) %(refname)", ...["HEAD", "main", "master", ...branches].map((b) => `refs/remotes/origin/${b}`))).stdout);
+  const base = refs.get("HEAD") ?? refs.get("main") ?? refs.get("master") ?? null;
+  // What the commit `sha` holds; failed: git did, so what is missing here may be there.
+  const read = async (sha) => {
+    const r = await git("ls-tree", "--name-only", sha, "--", ".agents/qa/README.md", "Jenkinsfile", ".github/workflows", "karadoc", "AGENTS.md", "CLAUDE.md");
+    let failed = r.code !== 0;
+    const held = new Set(r.stdout.split("\n"));
+    // pr-demo stops without a "## Demo" section telling how to start the app.
+    let hasDemo = false;
+    for (const file of ["AGENTS.md", "CLAUDE.md"]) {
+      if (hasDemo || !held.has(file)) continue;
+      const doc = await git("show", `${sha}:${file}`);
+      failed ||= doc.code !== 0;
+      hasDemo = /^## Demo\s*$/m.test(doc.stdout);
+    }
+    // A PR adding the first CI is seen without CI.
+    // karadoc is arthur's module: only repos that hold it run it on its fixed ports
+    return { sha, failed, qaContract: held.has(".agents/qa/README.md"), hasDemo, hasCi: held.has("Jenkinsfile") || held.has(".github/workflows"), hasKaradoc: held.has("karadoc") };
   };
-  const has = async (path, ref = base) => ref !== null && (await git("cat-file", "-e", `${ref}:${path}`)).code === 0;
   // CI, karadoc, demo and QA are read on the PR's base branch (merged code only, as above): a repo whose release branch
   // carries them and its default branch does not (vidal-rules: release/v5 vs master) gets them on the PRs to that branch.
-  // Memoized per base for the round. A base never fetched is fetched once: the default branch's flags may not hold for it
-  // (master with .agents/qa/, release/v3 without). Only a failed fetch (offline) falls back to the default branch.
+  // Memoized per base for the round, and in `facts` across rounds while the base stays on the same commit. A base never
+  // fetched is fetched once: the default branch's flags may not hold for it (master with .agents/qa/, release/v3 without).
+  // Only a failed fetch (offline) falls back to the default branch.
   const bases = new Map();
-  const fetched = async (branch) => (await git("rev-parse", "--verify", "-q", `origin/${branch}^{commit}`)).code === 0;
+  const fetched = async (branch) => {
+    if ((await git("fetch", "-q", "origin", branch)).code !== 0) return null;
+    const r = await git("rev-parse", "--verify", "-q", `origin/${branch}^{commit}`);
+    return r.code === 0 ? r.stdout.trim() : null;
+  };
   const onBase = (branch) => {
     if (!bases.has(branch)) bases.set(branch, (async () => {
-      const known = branch && clone !== null && ((await fetched(branch)) || ((await git("fetch", "-q", "origin", branch)).code === 0 && (await fetched(branch))));
-      const ref = known ? `origin/${branch}` : base;
+      // No clone: the demo step is kept, so its launch says "pas de clone local".
+      if (clone === null) return { hasQa: false, hasDemo: true, hasCi: false, hasKaradoc: false };
+      const sha = (branch && (refs.get(branch) ?? (await fetched(branch)))) || base;
+      const key = `${repo} ${branch}`;
+      let known = facts.get(key);
+      if (sha !== null && known?.sha !== sha) {
+        const now = await read(sha);
+        if (!now.failed) facts.set(key, now);
+        // A passing failure must not say "no CI" or "karadoc is free": the previous commit's answer is closer.
+        known = now.failed ? known ?? now : now;
+      }
+      const { qaContract = false, hasDemo = false, hasCi = false, hasKaradoc = false } = sha === null ? {} : known;
       // harnais's testing-pull-requests runs on any repo that holds its .agents/qa/ contract, on a machine that has the skill
       // (the Work class's ~/.claude/harnais, a symlink dangling until the harnais clone exists): else every head would start a
       // QA agent that cannot run.
-      const hasQa = clone !== null && (await has(".agents/qa/README.md", ref)) && (await qaSkill());
-      // pr-demo stops without a "## Demo" section telling how to start the app. No clone: kept, so its launch says "pas de clone local".
-      const demo = async (file) => /^## Demo\s*$/m.test((await read(file, ref)) ?? "");
-      const hasDemo = clone === null || (await demo("AGENTS.md")) || (await demo("CLAUDE.md"));
-      // A PR adding the first CI is seen without CI.
-      const hasCi = (await has("Jenkinsfile", ref)) || (await has(".github/workflows", ref));
-      // karadoc is arthur's module: only repos that hold it run it on its fixed ports
-      return { hasQa, hasDemo, hasCi, hasKaradoc: await has("karadoc", ref) };
+      return { hasQa: qaContract && (await hasSkill()), hasDemo, hasCi, hasKaradoc };
     })());
     return bases.get(branch);
   };
@@ -284,13 +303,22 @@ async function roundUnderLease(registry, cache, at, owners, leaseId) {
   const read = await Promise.all(found.map((pr) => signals(pr, cache.me, registry.prs[`${pr.repository.nameWithOwner}#${pr.number}`] ?? registry.hidden?.[`${pr.repository.nameWithOwner}#${pr.number}`], cache.trees)));
   // Rebuilt each round from this round's repos: a repo with no open PR left drops out.
   const names = [...new Set(read.map((s) => s.repo))];
-  const repos = new Map(await Promise.all(names.map(async (repo) => [repo, await cloneOf(repo, cache.clones ?? new Map())])));
+  cache.facts ??= new Map(); // "<repo> <base>" -> what cloneOf read on that commit of the base
+  const basesOf = (repo) => [...new Set(read.filter((s) => s.repo === repo && s.base).map((s) => s.base))];
+  let skill; // asked once per round, the harness clone may appear later
+  const hasSkill = () => (skill ??= qaSkill());
+  const repos = new Map(await Promise.all(names.map(async (repo) => [repo, await cloneOf(repo, cache.clones ?? new Map(), basesOf(repo), cache.facts, hasSkill)])));
   cache.clones = new Map([...repos].filter(([, r]) => r.clone).map(([repo, r]) => [repo, r.clone]));
   // A draft no local space or pane shows is left alone, as if merged: no agent, no row, its tabs close (watchedNow).
   const ready = machines().find((m) => m.name === null)?.layout === "ready";
   // ~/dev is a symlink: git prints a worktree's resolved path, Herdr may show the space in the other form. Only with a draft.
   const shown = localFolders();
-  const folders = !read.some((s) => s.draft) ? [] : [...shown, ...(await Promise.all(shown.map((f) => sh("realpath", [f]).then((r) => r.trim()).catch(() => null)))).filter(Boolean)];
+  // One realpath for all: it prints those that resolve, and exits 1 for a folder gone meanwhile. One that hangs (a dead
+  // network volume) makes it time out: then one each, so the others still resolve.
+  const real = async (paths, timeout) => (await exec("realpath", paths, { timeout })).stdout.split("\n").filter(Boolean);
+  const resolved = !shown.length || !read.some((s) => s.draft) ? []
+    : await real(shown, 30000).catch(async () => (await Promise.all(shown.map((f) => real([f], 120000).catch(() => [])))).flat());
+  const folders = [...shown, ...resolved];
   const all = read.filter((s) => watchedNow(s, { ready, known: s.key in (registry.prs ?? {}), shown: () => draftShown(folders, repos.get(s.repo).worktrees, s.branch) }));
   // A draft left aside keeps its entry (attempts, sessions, clock) for when a space shows it again: otherwise its fix
   // agents get a fresh budget each time its space is reopened. Only drafts still open: the map stays bounded.

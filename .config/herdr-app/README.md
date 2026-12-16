@@ -158,7 +158,7 @@ Bouton « Ardoise » (icône de cases) après Journal, ou `⌘⇧A` : les tâche
 
 Clones des mods `spaces`, `workspace-status` et `tabs` de Herdr : l'icône JetBrains du dépôt comme avatar de space, les ports cliquables dans la barre d'état, les boutons PR, Journal et Ardoise dans la barre d'onglets (le panneau mémorisé par space vient du mod d'origine).
 
-L'avatar d'un space prend le `.idea/icon.svg` (sinon `icon.png`) du checkout principal, ou `icon_dark.svg` sur un thème sombre ; sans icône, la lettre colorée reste. Une icône ajoutée ou changée s'affiche en une à deux minutes.
+L'avatar d'un space prend le `.idea/icon.svg` (sinon `icon.png`) du checkout principal, ou `icon_dark.svg` sur un thème sombre ; sans icône, la lettre colorée reste. Une icône ajoutée ou changée s'affiche à la fin d'une commande dans le dépôt (icône relue au plus une fois par minute), sinon en 5 à 6 minutes, fenêtre active.
 
 ---
 

@@ -1,7 +1,7 @@
 // node --test ~/.config/herdr-app/mods/status-jc/watch.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixups, searchSince, sonarFindings, markers, riskOf, noHuman, withRiskTree, signalsOf, checks, jenkinsBuild, decide, emptyEntry, tabName, LABELS, promptFor, repoOfRemote, undoLaunch, holdingTabs, closing, stoppedQa, freshTabs, FRESH_MS, karadocHeld, appTaken, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, squashAgentOver, violetOf, readableOf, SQUASH_GRACE_MS, KARADOC_MAX_MIN } from "./watch.js";
+import { fixups, searchSince, sonarFindings, markers, riskOf, noHuman, withRiskTree, signalsOf, checks, jenkinsBuild, decide, emptyEntry, tabName, LABELS, promptFor, repoOfRemote, undoLaunch, holdingTabs, closing, stoppedQa, freshTabs, FRESH_MS, karadocHeld, appTaken, checkoutBases, checkoutsOf, draftShown, refsOf, watchedNow, asideDrafts, squashAgentOver, violetOf, readableOf, SQUASH_GRACE_MS, KARADOC_MAX_MIN } from "./watch.js";
 
 // Real summaries: arthur#5458 (passed) and arthur#5449 (failed gate).
 const PASSED = `Issues  
@@ -877,6 +877,11 @@ test("ownerArgs: one --owner per owner", async () => {
 });
 
 const WT = "worktree /r/x\nHEAD a\nbranch refs/heads/master\n\nworktree /r/wt/feat-x\nHEAD b\nbranch refs/heads/feat/x\n";
+test("refsOf maps origin's branches to their commits, slashes kept", () => {
+  assert.deepEqual([...refsOf("aa refs/remotes/origin/HEAD\nbb refs/remotes/origin/release/v5\n")], [["HEAD", "aa"], ["release/v5", "bb"]]);
+  assert.equal(refsOf("").size, 0);
+});
+
 test("draftShown: a space on the branch's worktree shows the draft", () => assert.equal(draftShown(["/r/wt/feat-x"], WT, "feat/x"), true));
 test("draftShown: a pane in a subfolder of it too", () => assert.equal(draftShown(["/r/wt/feat-x/src"], WT, "feat/x"), true));
 test("draftShown: a sibling folder sharing the prefix does not", () => assert.equal(draftShown(["/r/wt/feat-x2"], WT, "feat/x"), false));

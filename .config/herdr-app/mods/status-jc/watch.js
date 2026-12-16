@@ -261,6 +261,11 @@ export function squashAgentOver(entry, tabNames, agent, now) {
   return !tabNames.has(entry.tab) || !agent || ["done", "idle"].includes(agent.status);
 }
 
+// `git for-each-ref --format="%(objectname) %(refname)" refs/remotes/origin/…` → branch → sha. A branch may hold slashes.
+export function refsOf(stdout) {
+  return new Map(stdout.split("\n").map((l) => /^(\S+) refs\/remotes\/origin\/(.+)$/.exec(l)).filter(Boolean).map(([, sha, branch]) => [branch, sha]));
+}
+
 // `git worktree list --porcelain` → the folders with branch checked out. The watch's own worktree is detached, a prunable
 // one no longer exists: neither is listed.
 export function checkoutsOf(porcelain, branch) {

@@ -6,6 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, appHome } from "herdr";
+import { placeOf, repoLooks } from "./place.js";
 
 // A theme color made readable as text on bg: mixed toward white (dark bg) or black (light bg) until 4.5:1, WCAG AA for
 // small text. Gruvbox's ansi1 #cc241d is 2.56:1 on #282c34. A color already readable is kept; fills keep the raw one.
@@ -63,6 +64,10 @@ const repoName = (common) => {
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
+// A repo whose .git is watched already shows those: only a write the watch missed waits for this.
+const WATCHED_FALLBACK = 300000;
+// A fetch or a rebase writes .git many times: its spaces are looked at again this often at most.
+const WATCH_GAP = 5000;
 // Places looked at together (two git runs each). All at once, a few hundred spaces
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
@@ -116,6 +121,8 @@ export default class Spaces extends View {
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its where() at the last look
     this.watching = new Map(); // local repos' pending folder watches
+    this.touched = new Set(); // watched repos written to since their last look
+    this.looked = new Map(); // watched repo -> when a write last had it looked at
     this.icons = {}; // repo -> { at, copy: pending { icon, iconDark } }
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
@@ -163,11 +170,16 @@ export default class Spaces extends View {
     const repos = new Set(Object.values(this.git).filter(Boolean).map((g) => g.repo));
     for (const [repo, pending] of this.watching) if (!repos.has(JSON.stringify([null, repo]))) {
       this.watching.delete(repo);
+      this.looked.delete(repo);
       pending.cancel();
     }
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
+    for (const repo of repoLooks(this.touched, this.looked, now, WATCH_GAP)) {
+      const mine = JSON.stringify([null, repo]);
+      for (const k of keys) if (this.git[k]?.repo === mine) due.add(k);
+    }
     const spaceOf = {};
     for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
     const busy = {};
@@ -185,10 +197,16 @@ export default class Spaces extends View {
     if (window().active) {
       for (const k of keys) {
         const asks = this.git[k] || this.unsure.has(k);
-        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
+        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > this.fallback(k)) due.add(k);
       }
     }
     return due;
+  }
+
+  fallback(key) {
+    const [on, repo] = this.git[key] ? JSON.parse(this.git[key].repo) : [];
+    // unsure: its last read failed and the write that asked for it is spent.
+    return !on && !this.unsure.has(key) && this.watching.has(repo) ? WATCHED_FALLBACK : FALLBACK;
   }
 
   // `key` and the other places in its repo (a commit there moves their ahead/behind).
@@ -277,8 +295,11 @@ export default class Spaces extends View {
     this.unsure.delete(key);
     try {
       // Ref-only reads avoid scanning the worktree or waking its index watch.
+      const all = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--symbolic-full-name", "HEAD"], { cwd, on });
+      const place = placeOf(all);
       // Two reads: a folder name may itself contain a newline.
-      const [r, common] = await both(
+      const [r, common] = place ? [{ code: 0, stdout: place.top }, { code: 0, stdout: place.repo }]
+        : /not a git repository/i.test(all.stderr) ? [all, all] : await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
         exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       );
@@ -293,7 +314,7 @@ export default class Spaces extends View {
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
       const [branch, counts] = await both(
-        exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
+        place ? { code: 0, stdout: place.branch } : exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
@@ -312,7 +333,7 @@ export default class Spaces extends View {
   // A JetBrains project icon in the main checkout's .idea (icon.svg, else icon.png, and
   // icon_dark.svg), so every worktree of a repo shows the same one. image() only reads under
   // appHome(): copied there, named after its path, at most once a minute per repo (an icon
-  // added or changed shows within a minute, at the repo's next look).
+  // added or changed shows at the repo's next look after that).
   iconOf(repo) {
     if (!repo.endsWith("/.git")) return {};
     const now = Date.now(), seen = this.icons[repo];
@@ -340,6 +361,8 @@ export default class Spaces extends View {
     if (this.watching.has(repo)) return;
     const pending = watchFolder(repo);
     this.watching.set(repo, pending);
+    // A write between check()'s read and this watch was seen by neither. Once: a watch that keeps failing must not loop.
+    if (!this.looked.has(repo)) this.touched.add(repo);
     cx.spawn(async (cx) => {
       let current = pending;
       try {
@@ -347,9 +370,8 @@ export default class Spaces extends View {
           await current;
           if (this.watching.get(repo) !== current) return;
           const mine = JSON.stringify([null, repo]);
-          const keys = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
-          if (!keys.length) break;
-          this.refreshGit(keys, cx);
+          if (!Object.values(this.git).some((g) => g?.repo === mine)) break;
+          this.touched.add(repo); // looked at by due()
           current = watchFolder(repo);
           this.watching.set(repo, current);
         }
