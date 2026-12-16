@@ -51,6 +51,12 @@ if [ "$SHELL" != "$FISH_PATH" ]; then
   chsh -s "$FISH_PATH"
 fi
 
+# Spotlight coupé sur le volume de code : il indexait les node_modules de chaque worktree d'agent.
+# Retour arrière : sudo mdutil -i on /Volumes/sourcecode
+if [ -d /Volumes/sourcecode ]; then
+  sudo mdutil -i off /Volumes/sourcecode || true
+fi
+
 # Répertoire workspace Go
 echo "Création du workspace Go..."
 mkdir -p ~/dev/golang/{src,bin,pkg}
