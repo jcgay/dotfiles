@@ -492,7 +492,7 @@ export function promptFor(step, s) {
     case "pr-demo":
       return `/pr-demo ${s.url} --narrate --auto\n\nNarration et légendes en français, quelle que soit la langue de la description.`;
     case "qa":
-      return `/testing-pull-requests ${s.url}\n\nArrête-toi une fois le rapport posté (étape 7) : aucune correction, aucun push.`;
+      return `/testing-pull-requests ${s.url}\n\nArrête-toi une fois le rapport posté (étape 7) : aucune correction, aucun push. Démonte ensuite l'environnement (references/environment.md, « Teardown »), pour rendre les ports et les worktrees à la QA suivante, mais garde $QA_DIR : la session peut être reprise pour corriger.`;
     default:
       return `/${step} ${s.url}`;
   }

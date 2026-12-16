@@ -426,6 +426,8 @@ test("promptFor review steps run their skill", () => {
   const qa = promptFor("qa", PR);
   assert.ok(qa.startsWith(`/testing-pull-requests ${PR.url}`));
   assert.match(qa, /étape 7/);
+  assert.match(qa, /Démonte ensuite l'environnement/, "an environment left up holds the ports and the worktrees of the next QA");
+  assert.match(qa, /garde \$QA_DIR/, "a resumed session restarts from it");
 });
 
 test("repoOfRemote reads GitHub remotes only", () => {
