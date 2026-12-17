@@ -55,6 +55,18 @@ if [ "$(yadm config local.class)" = Work ]; then
   else
     gh repo clone softwarevidal/harnais ~/.local/share/harnais
   fi
+
+  # sourcier: its CLI and skill only, not the MCP server of its plugin; rebuilt when its clone moves
+  echo -e "\033[0;34mUpdating sourcier...\033[0m"
+  src=~/.local/share/sourcier
+  [ -d "$src" ] || gh repo clone softwarevidal/sourcier "$src"
+  before=$(git -C "$src" rev-parse HEAD)
+  git -C "$src" pull --ff-only -q
+  if [ "$(git -C "$src" rev-parse HEAD)" != "$before" ] || [ ! -x ~/.local/bin/sourcier ]; then
+    (cd "$src" && mise trust -q && mise install -q && mise run build) \
+      && install "$src/bin/sourcier" ~/.local/bin/sourcier \
+      && ~/.local/bin/sourcier skill --install ~/.claude/skills
+  fi
 fi
 
 # show apple update
