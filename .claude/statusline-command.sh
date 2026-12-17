@@ -1,111 +1,109 @@
 #!/usr/bin/env bash
-# awk prints "5,26" under fr_FR, which the next awk compares as a string ("5,26" > "100")
-export LC_NUMERIC=C
-input=$(cat)
+# Claude Code re-renders this on every change, often several times a second per session, and every
+# program it starts waits on the endpoint security agent: so bash builtins and a single jq, no git,
+# awk, date or cat (about 100 launches per render before).
+IFS= read -r -d '' input
 
-cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
-project_dir=$(echo "$input" | jq -r '.workspace.project_dir // empty')
-model=$(echo "$input" | jq -r '.model.display_name // empty')
-repo_name=$(echo "$input" | jq -r '.workspace.repo.name // empty')
-used_pct=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
-cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty')
-added=$(echo "$input" | jq -r '.cost.total_lines_added // 0')
-removed=$(echo "$input" | jq -r '.cost.total_lines_removed // 0')
-# Absent before the session's first API response: https://code.claude.com/docs/en/statusline
-limit_pct=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-limit_reset=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
-
-[ -z "$repo_name" ] && repo_name=$(basename "${project_dir:-$cwd}")
+# Git branch, read from .git/HEAD like `git symbolic-ref --short HEAD`; a detached HEAD shows
+# 7 characters of its sha (git's own abbreviation grows with the repo).
+# shortcut: regex on the raw JSON, a path holding an escaped character (\", \\, \/, \u) is missed
+# and shows no branch; use jq if one shows up.
+cwd=""
+if [[ $input =~ \"current_dir\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] \
+  || [[ $input =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]]; then
+  cwd=${BASH_REMATCH[1]}
+fi
+branch=""
+d=${cwd%/}
+if [ -n "$cwd" ] && [ -d "$cwd" ]; then
+  while :; do
+    if [ -e "$d/.git" ]; then
+      git_dir=$d/.git
+      if [ -f "$git_dir" ]; then # worktree: "gitdir: <path>"
+        read -r line < "$git_dir"
+        git_dir=${line#gitdir: }
+        [[ $git_dir = /* ]] || git_dir=$d/$git_dir
+      fi
+      head=""
+      read -r head < "$git_dir/HEAD"
+      case $head in
+        "ref: refs/heads/"*) branch=${head#ref: refs/heads/} ;;
+        "ref: "*) branch=${head#ref: } ;;
+        *) branch=${head:0:7} ;;
+      esac
+      break
+    fi
+    [ -z "$d" ] && break
+    d=${d%/*}
+  done
+fi
 
 # Herdr's status bar (mod status-jc) shows the same limits. Every session writes the file:
-# a temp file renamed in place (same APFS volume, so atomic), never a half-written file.
-# The trap removes the temp file if the script is stopped first; macOS purges $TMPDIR of the rest.
-# An idle session re-renders too (permission or vim mode change) with its old limits: write only
-# what is newer than the file (later reset, then higher use), so it never moves back. No file or
-# an unreadable one: jq fails (exit 2+), written. Same figures: exit 1, nothing rewritten.
+# a temp file renamed in place (same folder, so atomic), never a half-written file.
+# An idle session re-renders too (permission or vim mode change) with its old limits: jq returns
+# them only when newer than the file (later reset, then higher use), so it never moves back.
+# No file or an unreadable one: written. Same figures: nothing rewritten.
 usage_file="$HOME/.cache/claude-usage.json"
-rate_limits=$(echo "$input" | jq -c '.rate_limits // empty')
-newer() {
-  jq -en --argjson n "$rate_limits" --slurpfile o "$usage_file" '
-    def k: [.five_hour.resets_at // 0, .five_hour.used_percentage // 0, .seven_day.resets_at // 0, .seven_day.used_percentage // 0];
-    ($n | k) > ($o[0] | k)' >/dev/null 2>&1
-  [ $? -ne 1 ]
-}
-if [ -n "$rate_limits" ] && newer && mkdir -p "$HOME/.cache" && usage_tmp=$(mktemp "${TMPDIR:-/tmp}/claude-usage.XXXXXX"); then
+old=""
+[ -f "$usage_file" ] && IFS= read -r -d '' old < "$usage_file"
+
+# Line 1: the limits to write (empty: none). Line 2: the status line.
+# Colors: green(0,200,80) -> yellow(220,200,0) -> red(220,40,20), pct in 0..100.
+res=$(jq -r --arg branch "$branch" --arg old "$old" '
+  def k: [.five_hour.resets_at // 0, .five_hour.used_percentage // 0, .seven_day.resets_at // 0, .seven_day.used_percentage // 0];
+  def esc(c): "\u001b[\(c)m";
+  def rgb(c): esc("38;2;\(c[0]);\(c[1]);\(c[2])");
+  def grad: (if . > 100 then 100 else . end) as $p
+    | if $p <= 50 then ($p / 50) as $t | [220 * $t, 200, 80 - 80 * $t]
+      else (($p - 50) / 50) as $t | [220, 200 - 160 * $t, 20 * $t] end
+    | map(floor);
+  # printf "%.0f": half to even
+  def r0: floor as $f | (. - $f) as $d
+    | if $d > 0.5 or ($d == 0.5 and $f % 2 == 1) then $f + 1 else $f end;
+  # printf "%.2f" reads "1.205" exactly and rounds up; the double 1.205 is a hair below
+  def f2: (. * 100 + 1e-7 | round) as $c | "\($c / 100 | floor).\($c % 100 | if . < 10 then "0\(.)" else tostring end)";
+  esc("0") as $reset | (esc("2;90") + " | " + $reset) as $sep |
+  (.workspace.current_dir // .cwd // "") as $cwd |
+  (.rate_limits // null) as $n |
+  # A file that is not JSON, or not limits, gets replaced.
+  (if $n == null then ""
+   else try ((try ($old | fromjson | k) catch null) as $ok
+     | if $ok == null or ($n | k) > $ok then $n | tojson else "" end) catch ""
+   end),
+  # Each cell in its own try: an unexpected field loses that cell only.
+  ([
+    try ((.workspace.project_dir // "" | if . == "" then $cwd else . end) as $dir
+      | esc("1;33") + (.workspace.repo.name // "" | if . == "" then $dir | rtrimstr("/") | sub(".*/"; "") else . end) + $reset) catch empty,
+    (if $branch != "" then esc("1;36") + "🌿 (\($branch))" + $reset else empty end),
+    try (.context_window.used_percentage // null | select(. != null) as $u
+      | ($u / 100 * 20 + 0.5 | floor) as $fill
+      | ($u | floor) as $i
+      | ([range(1; 21) | if . <= $fill then rgb((. - 1) * 100 / 19 * 1e6 | round / 1e6 | grad) else rgb([60, 60, 60]) end + "█" + $reset] | add)
+        + " " + (if $i >= 90 then "🚨" elif $i >= 70 then "🔥" elif $i >= 20 then "⚡" else "🟢" end)
+        + " " + rgb($u | grad) + "\($i)%" + $reset) catch empty,
+    # Past resets_at, the rate is stale until the next response refreshes it
+    try (.rate_limits.five_hour as $l | select($l.used_percentage != null and ($l.resets_at == null or $l.resets_at >= (now | floor)))
+      | "⏳ 5h " + rgb($l.used_percentage | grad) + "\($l.used_percentage | r0)%" + $reset
+        + (if $l.resets_at != null then " " + esc("90") + "↻" + ($l.resets_at | strflocaltime("%H:%M")) + $reset else "" end)) catch empty,
+    try (.cost.total_cost_usd // null | select(. != null) | esc("33") + "$" + f2 + $reset) catch empty,
+    try ((.cost.total_lines_added // 0) as $a | (.cost.total_lines_removed // 0) as $r | select($a != 0 or $r != 0)
+      | esc("32") + "+\($a)" + $reset + " " + esc("31") + "-\($r)" + $reset) catch empty,
+    try (.model.display_name // "" | select(. != "") | "🤖 " + esc("35") + . + $reset) catch empty
+  ] | join($sep))
+' <<< "$input")
+# No second line: jq failed (input not JSON), show nothing rather than the payload.
+payload="" line=""
+if [[ $res == *$'\n'* ]]; then
+  payload=${res%%$'\n'*}
+  line=${res#*$'\n'}
+fi
+
+if [ -n "$payload" ]; then
+  [ -d "$HOME/.cache" ] || mkdir -p "$HOME/.cache"
+  usage_tmp="$usage_file.$$"
   trap 'rm -f "$usage_tmp"' EXIT
-  printf '%s\n' "$rate_limits" > "$usage_tmp" && mv "$usage_tmp" "$usage_file"
+  printf '%s\n' "$payload" > "$usage_tmp" && mv "$usage_tmp" "$usage_file"
+  trap - EXIT
 fi
 
-# Git branch (skip optional locks, cheap on large repos)
-branch=""
-if git -C "$cwd" rev-parse --git-dir &>/dev/null; then
-  branch=$(GIT_OPTIONAL_LOCKS=0 git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null \
-           || GIT_OPTIONAL_LOCKS=0 git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
-fi
-
-# 24-bit color helpers
-rgb() { printf '\033[38;2;%d;%d;%dm' "$1" "$2" "$3"; }
-reset=$'\033[0m'
-sep=$'\033[2;90m | \033[0m'
-bold_yellow=$'\033[1;33m'
-bold_cyan=$'\033[1;36m'
-magenta=$'\033[35m'
-yellow=$'\033[33m'
-green=$'\033[32m'
-red=$'\033[31m'
-dark_gray="$(rgb 60 60 60)"
-dim_gray=$'\033[90m'
-
-# green(0,200,80) -> yellow(220,200,0) -> red(220,40,20), pct in 0..100
-gradient() {
-  awk -v p="$1" 'BEGIN{
-    if(p>100) p=100
-    if(p<=50){t=p/50; r=220*t; g=200; b=80-80*t}
-    else{t=(p-50)/50; r=220; g=200-160*t; b=20*t}
-    printf "%d %d %d", r, g, b
-  }'
-}
-
-out="${bold_yellow}${repo_name}${reset}"
-[ -n "$branch" ] && out="${out}${sep}${bold_cyan}🌿 (${branch})${reset}"
-
-if [ -n "$used_pct" ]; then
-  fill=$(awk -v p="$used_pct" 'BEGIN{printf "%d", p/100*20 + 0.5}')
-  bar=""
-  for i in $(seq 1 20); do
-    if [ "$i" -le "$fill" ]; then
-      pos=$(awk -v i="$i" 'BEGIN{printf "%f", (i-1)*100/19}')
-      read -r r g b <<< "$(gradient "$pos")"
-      bar="${bar}$(rgb "$r" "$g" "$b")█${reset}"
-    else
-      bar="${bar}${dark_gray}█${reset}"
-    fi
-  done
-
-  intpct=${used_pct%.*}
-  if   [ "$intpct" -ge 90 ]; then emoji="🚨"
-  elif [ "$intpct" -ge 70 ]; then emoji="🔥"
-  elif [ "$intpct" -ge 20 ]; then emoji="⚡"
-  else                            emoji="🟢"
-  fi
-  read -r pr pg pb <<< "$(gradient "$used_pct")"
-  pct_col="$(rgb "$pr" "$pg" "$pb")"
-  out="${out}${sep}${bar} ${emoji} ${pct_col}${intpct}%${reset}"
-fi
-
-# Past resets_at, the rate is stale until the next response refreshes it
-if [ -n "$limit_pct" ] && ! { [ -n "$limit_reset" ] && [ "$limit_reset" -lt "$(date +%s)" ]; }; then
-  read -r lr lg lb <<< "$(gradient "$limit_pct")"
-  out="${out}${sep}⏳ 5h $(rgb "$lr" "$lg" "$lb")$(printf '%.0f' "$limit_pct")%${reset}"
-  [ -n "$limit_reset" ] && out="${out} ${dim_gray}↻$(date -r "$limit_reset" +%H:%M)${reset}"
-fi
-
-[ -n "$cost" ] && out="${out}${sep}${yellow}\$$(printf '%.2f' "$cost")${reset}"
-
-if [ "$added" != "0" ] || [ "$removed" != "0" ]; then
-  out="${out}${sep}${green}+${added}${reset} ${red}-${removed}${reset}"
-fi
-
-[ -n "$model" ] && out="${out}${sep}🤖 ${magenta}${model}${reset}"
-
-printf "%s" "$out"
+printf "%s" "$line"

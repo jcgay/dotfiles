@@ -29,5 +29,7 @@ touch -t 202001010000 "$file"; old=$(mtime)
 run 1900018000 2 9;   [ "$(mtime)" = "$old" ] || { echo "FAIL same figures: rewritten"; fail=1; }
 echo '{"five_hour":' > "$file"
 run 1900018000 2 9;   expect "unreadable file: replaced" 2 9
+echo '[]' > "$file"
+run 1900018000 2 9;   expect "JSON but not limits: replaced" 2 9
 ls "$T" | grep -q '^claude-usage\.' && { echo "FAIL temp file left in TMPDIR"; fail=1; }
 exit $fail
