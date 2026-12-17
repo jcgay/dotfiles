@@ -67,6 +67,17 @@ if [ "$(yadm config local.class)" = Work ]; then
       && install "$src/bin/sourcier" ~/.local/bin/sourcier \
       && ~/.local/bin/sourcier skill --install ~/.claude/skills
   fi
+
+  # lapidaire: its CLI (uv tool) and the skill of the same tag, without its plugin, whose marketplace
+  # is not published. uv asks the extra index (Nexus) first, so a lapidaire on pypi.org is never taken.
+  echo -e "\033[0;34mUpdating lapidaire...\033[0m"
+  uv tool install -q --upgrade --system-certs lapidaire --index-url https://pypi.org/simple \
+    --extra-index-url https://nexus3.vidal.net/repository/pypi-dsi/simple \
+    && ver=$(uv tool list 2>/dev/null | awk '$1=="lapidaire"{print $2}') \
+    && mkdir -p ~/.claude/skills/lapidaire \
+    && gh api "repos/softwarevidal/lapidaire/contents/plugin/skills/lapidaire/SKILL.md?ref=$ver" \
+      -H 'Accept: application/vnd.github.raw' > ~/.claude/skills/lapidaire/SKILL.md.new \
+    && mv ~/.claude/skills/lapidaire/SKILL.md.new ~/.claude/skills/lapidaire/SKILL.md
 fi
 
 # show apple update

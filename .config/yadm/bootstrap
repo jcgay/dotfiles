@@ -150,6 +150,7 @@ if claude --version &>/dev/null; then
       || echo "⚠️  Clone du harnais raté (gh connecté ?) : le prochain \`dot\` le retente."
     # sourcier (lignage des ETL vtd-*) : sa CLI et son skill, pas le serveur MCP de son plugin.
     # `dot` le clone, le compile et l'installe ; `fr.jcgay.ado-mirrors` refait l'index après chaque synchro des miroirs.
+    # lapidaire (lecture des bases SQL Server BO) : `dot` installe sa CLI (uv tool, depuis Nexus) et son skill.
     claude plugin install sonarqube@claude-plugins-official || true
     # hooks sonar-secrets (après `sonar auth login`). integrate ajoute aussi le serveur MCP, retiré :
     # un conteneur Docker par session pour ce que la CLI `sonar` fait déjà
