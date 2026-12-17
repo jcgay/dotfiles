@@ -149,7 +149,7 @@ if claude --version &>/dev/null; then
     [ -d "$HOME/.local/share/harnais" ] || gh repo clone softwarevidal/harnais "$HOME/.local/share/harnais" \
       || echo "⚠️  Clone du harnais raté (gh connecté ?) : le prochain \`dot\` le retente."
     # sourcier (lignage des ETL vtd-*) : sa CLI et son skill, pas le serveur MCP de son plugin.
-    # `dot` le clone, le compile et l'installe ; l'index se fait à la main (`sourcier index`, ~7 Go).
+    # `dot` le clone, le compile et l'installe ; `fr.jcgay.ado-mirrors` refait l'index après chaque synchro des miroirs.
     claude plugin install sonarqube@claude-plugins-official || true
     # hooks sonar-secrets (après `sonar auth login`). integrate ajoute aussi le serveur MCP, retiré :
     # un conteneur Docker par session pour ce que la CLI `sonar` fait déjà

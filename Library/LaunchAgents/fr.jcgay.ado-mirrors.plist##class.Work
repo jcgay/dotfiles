@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- From /Volumes/sourcecode/migration-azure, with `sourcier index` added after the sync,
+     so that the sourcier skill reads fresh mirrors. Loaded by `dot`. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>fr.jcgay.ado-mirrors</string>
+	<!-- the PAT is in the login keychain: security add-generic-password -U -a "$USER" -s ado-pat -w -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>date; ADO_PAT=$(security find-generic-password -s ado-pat -w) ./migrate.sh sync; rc=$?; echo "exit $rc"; date; /Users/jcgay/.local/bin/sourcier index; ri=$?; echo "sourcier index exit $ri"; [ $rc -ne 0 ] &amp;&amp; exit $rc; exit $ri</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Volumes/sourcecode/migration-azure</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<!-- mise shims: uv and npx, which sourcier index needs for the Python ETLs -->
+		<string>/opt/homebrew/bin:/Users/jcgay/.local/share/mise/shims:/usr/bin:/bin</string>
+		<!-- sourcier index in 4 GB of memory instead of 7, in 3 min instead of 2 -->
+		<key>GOMEMLIMIT</key>
+		<string>2GiB</string>
+		<!-- keeps the clones, so that each run only fetches what is new -->
+		<key>WORK</key>
+		<string>/Users/jcgay/Library/Caches/ado-mirrors</string>
+	</dict>
+	<!-- every day at 10:00; a Mac asleep then runs it on wake -->
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key><integer>10</integer>
+		<key>Minute</key><integer>0</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/Users/jcgay/Library/Logs/ado-mirrors.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/jcgay/Library/Logs/ado-mirrors.log</string>
+</dict>
+</plist>
