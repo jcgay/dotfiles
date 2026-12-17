@@ -43,6 +43,9 @@ defaults write NSGlobalDomain NSWindowResizeTime -float 0.001
 # Coupe les animations d'ouverture/fermeture de fenêtres (réactivité sur GPU Intel/Tahoe)
 defaults write NSGlobalDomain NSAutomaticWindowAnimationsEnabled -bool false
 
+# Fond d'écran fixe : un fond Aerial décode sa vidéo en continu (~25 % d'un cœur avec VTDecoder)
+osascript -e 'tell application "System Events" to set picture of every desktop to POSIX file "/System/Library/Desktop Pictures/Mac Blue.heic"'
+
 # Déplie les panneaux d'enregistrement / impression par défaut
 defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
 defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode2 -bool true
