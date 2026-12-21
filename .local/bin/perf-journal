@@ -137,10 +137,225 @@ def collect(_args):
     return 0
 
 
+# ---- report -------------------------------------------------------------------------------------
+
+BLUE, BLUE_LIGHT, ORANGE, AQUA = "#257de0", "#84b9f3", "#f47230", "#00b894"  # dataviz default slots
+GAP = 30 * 60  # seconds between two runs that break a line: nights, idle, sleep
+DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+W, H, ML, MR, MT, MB = 900, 220, 56, 16, 12, 28
+
+CSS = """
+body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#191919;background:#fff;
+  max-width:940px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 4px}
+p.sub,.cap,.legend{color:#666}.cap{font-size:13px;margin:4px 0 8px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.tile{border:1px solid #e5e5e5;border-radius:8px;padding:10px 14px;min-width:150px}
+.tile b{display:block;font-size:24px;font-weight:600}.tile span{color:#666;font-size:13px}
+.legend{font-size:13px;display:flex;gap:16px}.legend i{display:inline-block;width:12px;height:3px;
+  border-radius:2px;margin-right:6px;vertical-align:middle}
+svg text{font-size:11px;fill:#666}svg .grid{stroke:#ececec}svg .ref{stroke:#999;stroke-dasharray:4 3}
+polyline{fill:none;stroke-width:2;stroke-linejoin:round}
+table{border-collapse:collapse;font-size:13px;margin-top:8px}
+th,td{padding:4px 10px;border-bottom:1px solid #eee;text-align:right}th:first-child,td:first-child{text-align:left}
+"""
+
+
+def esc(s):
+    import html
+    return html.escape(str(s))
+
+
+def epoch(ts):
+    return time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%S"))
+
+
+def nice_max(v):
+    """Top of the y axis and its step: a 1-2-5 step giving about four gridlines."""
+    if v <= 0:
+        return 1.0, 0.25
+    raw = v / 4
+    mag = 10 ** int(f"{raw:e}".split("e")[1])
+    step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw)
+    return step * -(-v // step), step
+
+
+def fmt(v):
+    return ("%.1f" % v).rstrip("0").rstrip(".") if v < 10 else "%.0f" % v
+
+
+def axes(ymax, step, unit, ticks):
+    """Gridlines, y labels and day ticks (ticks: [(x, label)])."""
+    out, y = [], 0.0
+    while y <= ymax + 1e-9:
+        py = MT + (H - MT - MB) * (1 - y / ymax)
+        out.append('<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>' % (ML, W - MR, py, py))
+        out.append('<text x="%d" y="%.1f" text-anchor="end">%s%s</text>' % (ML - 6, py + 4, fmt(y), unit))
+        y += step
+    last = -1e9
+    for x, label in ticks:
+        out.append('<line class="grid" x1="%.1f" x2="%.1f" y1="%d" y2="%d"/>' % (x, x, MT, H - MB))
+        if x - last >= 70 and x <= W - MR - 60:  # no label that would collide or be cut off
+            out.append('<text x="%.1f" y="%d">%s</text>' % (x + 3, H - MB + 16, esc(label)))
+            last = x
+    return out
+
+
+def svg_line(runs, series, unit, ref=None):
+    """One line chart over the runs, x = run order (only measured time). series: [(cls, color, name, values)]."""
+    n = len(runs)
+    xs = [ML + (W - ML - MR) * (i / (n - 1) if n > 1 else 0.5) for i in range(n)]
+    top = max([v for *_, vals in series for v in vals if v is not None] + [ref or 0])
+    ymax, step = nice_max(top * 1.05)
+    y = lambda v: MT + (H - MT - MB) * (1 - v / ymax)
+    ticks, seen = [], set()
+    for i, r in enumerate(runs):
+        d = r[0][:10]
+        if d not in seen:
+            seen.add(d)
+            t = time.strptime(d, "%Y-%m-%d")
+            ticks.append((xs[i], "%s %s" % (DAYS[t.tm_wday], time.strftime("%d/%m", t))))
+    out = axes(ymax, step, unit, ticks)
+    if ref is not None:
+        out.append('<line class="ref" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>' % (ML, W - MR, y(ref), y(ref)))
+        out.append('<text x="%d" y="%.1f" text-anchor="end">%s</text>' % (W - MR, y(ref) - 4, esc("seuil 1 s")))
+    for cls, color, name, vals in series:
+        seg = []
+        for i, v in enumerate(vals + [None]):
+            broken = v is None or (seg and epoch(runs[i][0]) - epoch(runs[seg[-1]][0]) > GAP)
+            if broken and seg:
+                if len(seg) == 1:  # a polyline of one point draws nothing
+                    out.append('<circle class="solo %s" cx="%.1f" cy="%.1f" r="3" fill="%s"/>' % (cls, xs[seg[0]], y(vals[seg[0]]), color))
+                else:
+                    pts = " ".join("%.1f,%.1f" % (xs[j], y(vals[j])) for j in seg)
+                    out.append('<polyline class="%s" stroke="%s" points="%s"/>' % (cls, color, pts))
+                seg = []
+            if v is not None:
+                seg.append(i)
+        for i, v in enumerate(vals):  # hover targets, bigger than the line
+            if v is not None:
+                out.append('<circle cx="%.1f" cy="%.1f" r="5" fill="transparent"><title>%s %s : %s%s</title></circle>'
+                           % (xs[i], y(v), runs[i][0].replace("T", " ")[:16], esc(name), fmt(v), unit))
+    return '<svg viewBox="0 0 %d %d" width="100%%" role="img">%s</svg>' % (W, H, "".join(out))
+
+
+def svg_bars(days, series, unit):
+    """Grouped bars per day. series: [(color, name, {day: value})]."""
+    ymax, step = nice_max(max([v for _, _, d in series for v in d.values()] + [1]) * 1.05)
+    y = lambda v: MT + (H - MT - MB) * (1 - v / ymax)
+    group = (W - ML - MR) / max(len(days), 1)
+    bw = min(28, (group * 0.7 - 2 * (len(series) - 1)) / len(series))
+    out = axes(ymax, step, unit, [])
+    for di, d in enumerate(days):
+        x0 = ML + group * di + (group - (bw + 2) * len(series)) / 2
+        t = time.strptime(d, "%Y-%m-%d")
+        out.append('<text x="%.1f" y="%d" text-anchor="middle">%s %s</text>'
+                   % (ML + group * (di + .5), H - MB + 16, DAYS[t.tm_wday], time.strftime("%d/%m", t)))
+        for si, (color, name, vals) in enumerate(series):
+            v = vals.get(d)
+            if v is not None:
+                out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="2" fill="%s"><title>%s %s : %s%s</title></rect>'
+                           % (x0 + si * (bw + 2), y(v), bw, max(H - MB - y(v), 1), color, d, esc(name), fmt(v), unit))
+    return '<svg viewBox="0 0 %d %d" width="100%%" role="img">%s</svg>' % (W, H, "".join(out))
+
+
+def legend(items):
+    return '<div class="legend">%s</div>' % "".join('<span><i style="background:%s"></i>%s</span>' % (c, esc(n)) for c, n in items)
+
+
+def report(args):
+    m = re.fullmatch(r"(\d+)d", args.since)
+    if not m:
+        sys.exit("--since takes a number of days, like 14d")
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - int(m.group(1)) * 86400))
+    out = args.out or os.path.join(HOME, "Downloads", "perf-journal-%s.html" % time.strftime("%Y-%m-%d"))
+    conn = connect()
+    runs = conn.execute("SELECT ts, sophos_cpu_avg, sophos_cpu_max, late_auth, osquery_pids FROM runs "
+                        "WHERE ts >= ? ORDER BY ts", (since,)).fetchall()
+    metric = {}
+    for ts, name, med, mx, over in conn.execute(
+            "SELECT ts, metric, median, max, over1s FROM metrics WHERE ts >= ?", (since,)):
+        metric[(ts, name)] = (med, mx, over)
+    body = ['<h1>Impact de Sophos sur ce Mac (%d cœurs)</h1>' % (os.cpu_count() or 0),
+            '<p class="sub">Mesures automatiques toutes les 10 minutes, uniquement quand le poste est utilisé.</p>']
+    if not runs:
+        body.append("<p>Aucune mesure sur la période.</p>")
+    else:
+        cores = os.cpu_count() or 1
+        n = len(runs)
+        known = [r for r in runs if r[1] is not None]  # runs whose probe got no CPU sample: Sophos load unknown
+        avg = statistics.mean(r[1] for r in known) / 100 if known else 0
+        slow = sum(1 for r in runs if metric.get((r[0], "exec"), (0, 0, 0))[2] > 0)
+        tiles = [("%.0f h" % (n / 6), "d'utilisation couvertes, du %s au %s" % (runs[0][0][:10], runs[-1][0][:10])),
+                 ("%.1f cœurs" % avg, "pris par Sophos en moyenne (%.0f %% de la machine)" % (100 * avg / cores)),
+                 ("%.0f %%" % (100 * slow / n), "des mesures ont un lancement de programme de plus d'1 s"),
+                 ("%d" % sum(r[3] for r in runs), "autorisations Sophos en retard (AUTH_TIMEOUT/EXPIRED)"),
+                 ("%d" % sum(1 for r in runs if r[4] > 2), "mesures où SophosOSQuery a redémarré")]
+        note = ("<p class=\"cap\">Chaque mesure (60 s) lance environ 120 nouveaux scripts ; les autorisations en retard comptées "
+                "couvrent les 10 minutes avant chaque mesure. Une mesure démarre environ 11 minutes après la précédente : "
+                "cette fenêtre commence après la sonde précédente et ne compte donc presque aucun de ces scripts.</p>")
+        body.append('<div class="tiles">%s</div>' % "".join('<div class="tile"><b>%s</b><span>%s</span></div>' % (esc(a), esc(b)) for a, b in tiles))
+        body.append(note)
+        body += ['<h2>Cœurs pris par Sophos</h2>',
+                 '<p class="cap">Somme des processus Sophos, en cœurs (1 = un cœur entier), moyenne et pic sur chaque minute de mesure.</p>',
+                 legend([(BLUE, "moyenne"), (BLUE_LIGHT, "pic")]),
+                 svg_line(runs, [("s-max", BLUE_LIGHT, "pic", [r[2] and r[2] / 100 for r in runs]),
+                                 ("s-avg", BLUE, "moyenne", [r[1] and r[1] / 100 for r in runs])], "")]
+        worst = [metric.get((r[0], "exec"), (None, None))[1] for r in runs]
+        body += ['<h2>Pire lancement de programme</h2>',
+                 '<p class="cap">Plus long lancement d\'un programme déjà connu (/usr/bin/true) sur chaque minute de mesure, en ms, sur le même axe de temps.</p>',
+                 svg_line(runs, [("s-exec", BLUE, "pire lancement", worst)], " ms", ref=1000)]
+        days = sorted({r[0][:10] for r in runs})
+        bars = []
+        for color, name, key in ((BLUE, "programme connu", "exec"), (ORANGE, "nouveau script, dossier exclu (/Volumes/sourcecode)", "exec:source"),
+                                 (AQUA, "nouveau script, dossier analysé (~/.cache)", "exec:home")):
+            per = {}
+            for d in days:
+                v = [metric[(r[0], key)][0] for r in runs if r[0][:10] == d and (r[0], key) in metric]
+                if v:
+                    per[d] = statistics.median(v)
+            bars.append((color, name, per))
+        body += ['<h2>Surcoût sur un nouveau script</h2>',
+                 '<p class="cap">Temps médian de lancement par jour, en ms. /Volumes/sourcecode est exclu de l\'analyse Sophos. '
+                 'Médiane sur la période : %s.</p>' % ", ".join(
+                     "%s : %s ms" % (label, fmt(statistics.median(v))) for label, key in
+                     (("programme connu", "exec"), ("nouveau script, dossier exclu", "exec:source"), ("dossier analysé", "exec:home"))
+                     for v in [[metric[(r[0], key)][0] for r in runs if (r[0], key) in metric]] if v),
+                 legend([(c, nm) for c, nm, _ in bars]), svg_bars(days, bars, " ms")]
+        rows = []
+        for d in days:
+            rr = [r for r in runs if r[0][:10] == d]
+            w = [x for x in (metric.get((r[0], "exec"), (0, 0))[1] for r in rr) if x]
+            k = [r for r in rr if r[1] is not None]
+            rows.append("<tr><td>%s</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%d</td></tr>"
+                        % (d, len(rr), "%.1f" % (statistics.mean(r[1] for r in k) / 100) if k else "–",
+                           "%.1f" % (max(r[2] for r in k) / 100) if k else "–",
+                           fmt(max(w)) if w else "–", sum(r[3] for r in rr)))
+        body.append("<table><tr><th>Jour</th><th>Mesures</th><th>Sophos moyen (cœurs)</th><th>Sophos pic (cœurs)</th>"
+                    "<th>Pire lancement (ms)</th><th>Autorisations en retard</th></tr>%s</table>" % "".join(rows))
+        others = conn.execute(
+            "SELECT command, SUM(cpu) / ?, COUNT(DISTINCT ts) FROM procs WHERE ts >= ? AND command NOT LIKE '%ophos%' "
+            "GROUP BY command ORDER BY SUM(cpu) DESC LIMIT 10", (n, since)).fetchall()
+        body += ['<h2>Autres pistes</h2>',
+                 '<p class="cap">Hors Sophos : CPU moyen sur toutes les mesures (100 % = un cœur), relevé avant la sonde.</p>',
+                 "<table><tr><th>Processus</th><th>CPU moyen (%%)</th><th>Présent dans les relevés</th></tr>%s</table>"
+                 % "".join("<tr><td>%s</td><td>%.1f</td><td>%.0f %%</td></tr>" % (esc(c), cpu, 100 * k / n) for c, cpu, k in others)]
+    page = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Impact de Sophos</title><style>%s</style></head><body>%s</body></html>' % (CSS, "\n".join(body))
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w") as f:
+        f.write(page)
+    print(out)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(prog="perf-journal", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("collect", help="one measurement run (skipped when idle)").set_defaults(fn=collect)
+    rp = sub.add_parser("report", help="write the HTML report and print its path")
+    rp.add_argument("--since", default="14d", help="window, in days (default 14d)")
+    rp.add_argument("--out", help="HTML file (default ~/Downloads/perf-journal-<date>.html)")
+    rp.set_defaults(fn=report)
     args = ap.parse_args()
     return args.fn(args)
 

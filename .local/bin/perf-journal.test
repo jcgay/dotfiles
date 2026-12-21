@@ -109,4 +109,35 @@ sleep 1
 PERF_JOURNAL_SOURCE="$tmp/nope" ./perf-journal collect >/dev/null 2>&1; check "no source exit" "$?" 0
 grep -q 'source=' "$tmp/probe-args" && { echo "FAIL missing source dir passed to the probe"; fail=1; }
 
+# Report: two days of runs, 2 days apart, one run without exec:source.
+r=$tmp/r.html
+sqlite3 "$PERF_JOURNAL_DB" "DELETE FROM runs; DELETE FROM metrics; DELETE FROM procs;"
+day() { sqlite3 :memory: "select strftime('%Y-%m-%dT$2', 'now', 'localtime', '-$1 days')"; }
+for ts in "$(day 3 10:00:00)" "$(day 3 10:10:00)" "$(day 1 10:00:00)" "$(day 1 10:10:00)"; do
+  sqlite3 "$PERF_JOURNAL_DB" "INSERT INTO runs VALUES ('$ts', 4, 4, 4, 1, 3, 150, 300, 3);
+    INSERT INTO metrics VALUES ('$ts', 'exec', 60, 10, 30, 1500, 1), ('$ts', 'exec:home', 60, 290, 330, 600, 0);
+    INSERT INTO procs VALUES ('$ts', 1, 1, 'mds_stores', 30), ('$ts', 2, 1, 'SophosUpdater', 90);"
+done
+sqlite3 "$PERF_JOURNAL_DB" "INSERT INTO metrics VALUES ('$(day 1 10:00:00)', 'exec:source', 60, 280, 320, 500, 0)"
+# A run without CPU sample must not break the report.
+sqlite3 "$PERF_JOURNAL_DB" "INSERT INTO runs VALUES ('$(day 1 10:20:00)', 4, 4, 4, 1, 0, NULL, NULL, 2)"
+# A lone run (no neighbour within 30 min) must still show.
+sqlite3 "$PERF_JOURNAL_DB" "INSERT INTO runs VALUES ('$(day 5 10:00:00)', 4, 4, 4, 1, 0, 150, 300, 2);
+  INSERT INTO metrics VALUES ('$(day 5 10:00:00)', 'exec', 60, 10, 30, 40, 0);"
+out=$(./perf-journal report --since 14d --out "$r"); check "report exit" "$?" 0
+check "report path" "$out" "$r"
+for s in '<svg' 'Cœurs pris par Sophos' 'Pire lancement' 'Surcoût sur un nouveau script' 'Autres pistes' 'mds_stores' \
+  'AUTH_TIMEOUT/EXPIRED' 'couvertes' 'dossier exclu : 280 ms' 'dossier analysé : 290 ms' '<circle class="solo s-avg"' '<circle class="solo s-exec"'; do
+  grep -q "$s" "$r" || { echo "FAIL report lacks $s"; fail=1; }
+done
+grep -q 'donc aussi ces scripts' "$r" && { echo "FAIL caption claims the probe scripts are counted"; fail=1; }
+grep -q 'autant que' "$r" && { echo "FAIL fixed conclusion in the caption"; fail=1; }
+grep -q 'http' "$r" && { echo "FAIL report links outside"; fail=1; }
+grep -q 'SophosUpdater</td>' "$r" && { echo "FAIL Sophos listed in other leads"; fail=1; }
+check "gap splits the line" "$(grep -o '<polyline class="s-avg"' "$r" | wc -l | tr -d ' ')" 2
+
+# Report on an empty window.
+./perf-journal report --since 0d --out "$r" >/dev/null; check "empty exit" "$?" 0
+grep -q 'Aucune mesure' "$r" || { echo "FAIL empty report"; fail=1; }
+
 exit $fail
