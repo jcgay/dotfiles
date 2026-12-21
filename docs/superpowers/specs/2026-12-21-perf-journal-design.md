@@ -57,8 +57,8 @@ the work Mac):
   surcharge on a new script per folder; then, for me, the top consumers
   outside Sophos.
 
-Bash for `collect` (like the other jobs), Python 3 stdlib for `report`
-(SVG and stats are painful in bash). A self-check `perf-journal.test` with
+One Python 3 stdlib script for both subcommands (`sqlite3` module; SVG
+and stats are painful in bash). A self-check `perf-journal.test` with
 fake `top`, `ioreg`, `log` and `stall-probe` runs in CI.
 
 ## Left to the builder
