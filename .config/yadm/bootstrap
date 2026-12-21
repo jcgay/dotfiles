@@ -73,6 +73,13 @@ if [ "$(yadm config local.class)" = "Work" ]; then
   launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/fr.jcgay.jira-merged.plist
 fi
 
+# perf-journal : toutes les 10 minutes, quand je suis devant la machine, mesure les blocages et la charge de Sophos (rapport : perf-journal report).
+# Il lance le stall-probe de toolsmith, que rien n'installe : sans lui, chaque passage échouerait.
+if [ "$(yadm config local.class)" = "Work" ] && [ -x ~/.local/share/toolsmith/tools/bin/stall-probe ]; then
+  launchctl bootout "gui/$(id -u)/fr.jcgay.perf-journal" 2>/dev/null || true # pas encore chargé : code 3, et set -e
+  launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/fr.jcgay.perf-journal.plist
+fi
+
 # wt-prune : chaque matin, supprime les worktrees et branches déjà mergés. bootout d'abord, pour pouvoir rejouer.
 launchctl bootout "gui/$(id -u)/fr.jcgay.wt-prune" 2>/dev/null || true # pas encore chargé : code 3, et set -e
 launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/fr.jcgay.wt-prune.plist
