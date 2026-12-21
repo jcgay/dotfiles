@@ -1,6 +1,6 @@
 {% if yadm.class == "Work" %}
 {
-  "owners": ["softwarevidal"],
+  "owners": ["softwarevidal", "vidal-community"],
   "jenkins": { "folder": "team.software/github" },
   "jira": { "url": "https://vidalgroup.atlassian.net", "me": "jean-christophe.gay@vidal.fr" },
   "dockerQa": true
