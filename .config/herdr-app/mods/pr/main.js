@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { spaces, panes, agents, focused, exec, theme, layout, run, shared, setShared, props, appHome, readTextFile, home, settings } from "herdr";
+import { spaces, panes, agents, focused, exec, theme, layout, run, shared, setShared, props, appHome, readTextFile, writeTextFile, home, settings } from "herdr";
 import { Ci } from "./ci.js";
 import { Ports } from "./ports.js";
 import { WatchMenu, openRowMenu, requestWork, togglePause, armMerge, dropMerge, requestSquash, askRound } from "./menu.js";
@@ -11,7 +11,10 @@ import { moveSel, BRANCH_QUERY, branchInfo, otherJob, jenkinsBuild, checks, othe
 const KEEP = 30;
 
 // The pull request of the shown space's branch (gh), and its Jenkins build (jk).
-const FIELDS = "number,title,state,isDraft,headRefOid,reviewDecision,reviewRequests,url,headRefName,baseRefName,additions,deletions,statusCheckRollup,commits";
+const ADOPTED = () => `${appHome()}/watch-adopted.json`; // status-jc reads it: PRs of other authors I watch
+// gh names a GitHub App author app/<name> (app/renovate): the name is enough.
+const who = (login) => (login ?? "?").replace(/^app\//, "");
+const FIELDS = "number,title,author,isCrossRepository,state,isDraft,headRefOid,reviewDecision,reviewRequests,url,headRefName,baseRefName,additions,deletions,statusCheckRollup,commits";
 
 // Contextual help: what each step of the watch's band does (status-jc's watch.js decide()), what each state and label means.
 const STEP_HELP = {
@@ -195,7 +198,9 @@ export default class PullRequest extends View {
         const id = jenkins && `${jenkins.jobPath}#${jenkins.number}`, done = id && this.builds.get(id);
         // The build already shown stays until jk answers, if it is still this one.
         const prev = this.seen.get(context)?.build;
-        show({ pr, branch, error, build: !jenkins ? null : done ?? (prev && `${prev.jobPath}#${prev.number}` === id ? prev : null) });
+        // The file's text as read: adopt() writes only over that same text.
+        const adopted = pr ? await readTextFile(ADOPTED()).catch(() => null) : null;
+        show({ pr, branch, error, adopted, build: !jenkins ? null : done ?? (prev && `${prev.jobPath}#${prev.number}` === id ? prev : null) });
         await Promise.all([
           // A jk failure, unreadable JSON included, marks the build unreachable but keeps the PR.
           jenkins && !done && exec("jk", ["run", "view", jenkins.jobPath, String(jenkins.number), "--json"], { timeout: 20000 })
@@ -222,6 +227,29 @@ export default class PullRequest extends View {
       if (r.code === 0) done?.();
       // The watch copy never asks gh, jk or Docker: its rows come from status-jc.
       if (this.view === "pr") this.refresh(cx);
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Adds or removes a PR from watch-adopted.json, then asks status-jc for a round. A file changed since it was read
+  // (status-jc dropped a closed PR) refuses the write: the refresh reads it again for the next click.
+  adopt(cx, key, adopted) {
+    // A second click while the first one writes would write over the text read before it: the write is refused.
+    if (this.adopting) return;
+    this.adopting = true;
+    this.note = adopted ? "Retrait de la surveillance…" : "Ajout à la surveillance…";
+    cx.spawn(async (cx) => {
+      let keys;
+      try { keys = JSON.parse(this.adopted ?? "[]"); } catch { keys = []; }
+      if (!Array.isArray(keys)) keys = [];
+      const next = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key];
+      const r = await writeTextFile(ADOPTED(), JSON.stringify(next), this.adopted ?? null).then(() => null, (e) => String(e?.message ?? e));
+      this.note = r && `Surveillance non modifiée : ${r}`;
+      // The text just written: the label flips now and a next click writes over it, before the refresh reads it back.
+      if (!r) { this.adopted = JSON.stringify(next); askRound(); }
+      this.refresh(cx);
+      this.adopting = false;
       cx.notify();
     });
     cx.notify();
@@ -406,6 +434,14 @@ export default class PullRequest extends View {
             () => setShared("pr-merge", { ...(shared("pr-merge") ?? {}), [mergeKey]: { head: pr.headRefOid, at: Date.now(), why: null, error: null } }))
             .tooltip(watched ? "rebase and merge une fois les checks verts et les étapes rev, qa, demo, risk et appr faites"
               : "PR hors surveillance : seuls les checks comptent (une PR que la surveillance prend d'ici son prochain tour attend aussi sa bande)"))); })
+        // Someone else's open PR: status-jc watches it once adopted (watch-adopted.json). me: from its first round. Only an
+        // owner it follows (it skips the others), and not a fork's: the watch works on origin/<headRefName>.
+        .when(Boolean(mergeKey) && pr.state === "OPEN" && !pr.isCrossRepository && Boolean(shared("pr-watch")?.me) && pr.author?.login !== shared("pr-watch").me
+          && (this.config?.owners ?? []).some((o) => o.toLowerCase() === mergeRepo.split("/")[0].toLowerCase()), (e) => {
+          const adopted = (() => { try { return JSON.parse(this.adopted ?? "[]").includes(mergeKey); } catch { return false; } })();
+          return e.child(h_flex().pt(12).child(button("pr-adopt", adopted ? "Ne plus surveiller" : "Surveiller cette PR", (cx) => this.adopt(cx, mergeKey, adopted))
+            .tooltip(adopted ? `PR de ${who(pr.author?.login)} : la surveillance cesse de la suivre`
+              : `PR de ${who(pr.author?.login)} : la surveillance la prend comme une des tiennes (corrections, rebase, reviews, squash), jusqu'à son merge ou sa fermeture`))); })
         .child(div().pt(8).text_size(11).text_color(t.muted)
           .child(`${pr.headRefName} → ${pr.baseRefName}${reviewers.length ? ` · revue demandée à ${reviewers.join(", ")}` : ""}`));
 
@@ -580,6 +616,8 @@ export default class PullRequest extends View {
           .child(h_flex().id(`num-${k}`).flex_none().h(20).px(4).items_center().rounded(4).text_size(12).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.accent))
             .tooltip("Ouvrir la PR").accessibility_label(`Ouvrir la PR ${repo.split("/").pop()} #${number}`)
             .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [entry.url]); }).child(`#${number}`))
+          // An adopted PR (« Surveiller cette PR »): whose it is.
+          .when(Boolean(entry.author && reg?.me && entry.author !== reg.me), (e) => e.child(div().flex_none().px(4).text_size(11).text_color(t.muted).child(`de ${who(entry.author)}`)))
           // Goes to that space, as ⌨ does: a label that names a space must not open the PR.
           .when(Boolean(shownIn), (e) => e.child(h_flex().id(`space-${k}`).min_w(0).h(20).px(4).items_center().rounded(4).truncate().text_size(11).text_color(t.muted)
             .cursor_pointer().hover((x) => x.bg(t.hover).text_color(t.accent)).tooltip("Aller au space").accessibility_label(`Aller au space ${shownIn}`)
