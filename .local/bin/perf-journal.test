@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Self-check for perf-journal: bash perf-journal.test (silent on success). Needs python3 and sqlite3.
+# top, ioreg, log and sysctl are faked through PATH, stall-probe through PERF_JOURNAL_PROBE.
+cd "$(dirname "$0")" || exit 1
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+mkdir -p "$tmp/source"
+export PATH="$tmp/bin:$PATH" PERF_JOURNAL_DB="$tmp/perf.db" PERF_JOURNAL_PROBE="$tmp/bin/probe" HOME="$tmp" PERF_JOURNAL_SOURCE="$tmp/source"
+fail=0
+check() { [ "$2" = "$3" ] || { echo "FAIL $1: expected [$3], got [$2]"; fail=1; }; }
+
+cat > "$tmp/bin/ioreg" <<'EOF'
+#!/bin/sh
+echo '    |   "HIDIdleTime" = '"$(cat "$HOME/idle")"
+EOF
+cat > "$tmp/bin/sysctl" <<'EOF'
+#!/bin/sh
+echo '{ 4.23 4.72 4.96 }'
+EOF
+cat > "$tmp/bin/log" <<'EOF'
+#!/bin/sh
+echo '2026-12-21 10:00:00.000 E com.sophos.endpoint.scanextension: AUTH_TIMEOUT type:0 pid 1'
+echo '2026-12-21 10:00:01.000 E com.sophos.endpoint.scanextension: AUTH_EXPIRED type:0 pid 2'
+echo '2026-12-21 10:00:02.000 E com.sophos.endpoint.scanextension: AUTH_TIMEOUT type:1 pid 3'
+EOF
+# Two samples, like top -l 2: only the second one counts.
+cat > "$tmp/bin/top" <<'EOF'
+#!/bin/sh
+for s in 9 2; do
+  echo "Processes: 900 total"
+  echo "Load Avg: 4.23, 4.72, 4.96"
+  echo ""
+  echo "PID    PPID  COMMAND          %CPU"
+  i=1
+  while [ $i -le 15 ]; do
+    if [ $i -eq 1 ]; then echo "100    1     Google Chrome He $s.5"; else echo "$((100+i))    1     proc$i           1.0"; fi
+    i=$((i+1))
+  done
+done
+EOF
+cat > "$tmp/bin/probe" <<'EOF'
+#!/bin/sh
+[ -f "$HOME/probe-fails" ] && exit 1
+# stall-probe cleans its folders on SIGTERM, not on SIGKILL
+[ -f "$HOME/probe-hangs" ] && { trap 'touch "$HOME/probe-termed"; exit 1' TERM; sleep 20 & wait; exit 0; }
+echo "$@" > "$HOME/probe-args"
+while [ $# -gt 0 ]; do
+  case $1 in --out) out=$2;; --dir) [ -d "${2#*=}" ] || exit 2;; esac # stall-probe refuses a missing --dir
+  shift
+done
+printf 'timestamp\tmetric\tvalue\n' > "$out"
+[ -f "$HOME/probe-nocpu" ] && { printf 't\texec\t4\n' >> "$out"; exit 1; } # ps failed: latencies only
+for r in 1 2 3; do
+  case $r in 1) e=3; s=280; c=100;; 2) e=5; s=290; c=200;; 3) e=1200; s=300; c=300;; esac
+  printf 't\texec\t%s\nt\tsleep\t6\nt\texec:source\t%s\nt\tcpu:total\t%s\nt\tcpu:SophosOSQuery[%s]\t10\nt\tcpu:SophosOSQuery.ext[9]\t1\n' $e $s $c $r >> "$out"
+done
+[ -f "$HOME/probe-partial" ] && exit 1 # stall-probe: one measurement failed, the TSV is complete
+exit 0
+EOF
+chmod +x "$tmp/bin/"*
+
+# Idle: nothing recorded.
+echo 600000000000 > "$tmp/idle"
+out=$(./perf-journal collect); check "idle exit" "$?" 0
+check "idle message" "$out" "idle 600s, skipped"
+[ -e "$PERF_JOURNAL_DB" ] && { echo "FAIL idle created the db"; fail=1; }
+
+# Active: one run.
+echo 1000000000 > "$tmp/idle"
+./perf-journal collect >/dev/null; check "collect exit" "$?" 0
+q() { sqlite3 "$PERF_JOURNAL_DB" "$1"; }
+check "run" "$(q 'select load1, late_auth, sophos_cpu_avg, sophos_cpu_max, osquery_pids from runs')" "4.23|2|200.0|300.0|3"
+check "exec" "$(q "select median, max, over1s from metrics where metric='exec'")" "5.0|1200.0|1"
+check "no exec:home" "$(q "select count(*) from metrics where metric='exec:home'")" 0
+check "procs" "$(q 'select count(*) from procs')" 15
+check "procs first" "$(q 'select command, cpu from procs order by cpu desc limit 1')" "Google Chrome He|2.5"
+
+# Probe failure: non-zero, no half run.
+touch "$tmp/probe-fails"; sleep 1
+./perf-journal collect >/dev/null 2>&1 && { echo "FAIL probe failure exited 0"; fail=1; }
+check "runs after failure" "$(q 'select count(*) from runs')" 1
+check "procs after failure" "$(q 'select count(*) from procs')" 15
+rm "$tmp/probe-fails"
+grep -q -- "--dir source=$tmp/source" "$tmp/probe-args" || { echo "FAIL source dir not probed"; fail=1; }
+
+# A probe that failed one measurement but wrote its samples: the run is kept.
+touch "$tmp/probe-partial"; sleep 1
+./perf-journal collect >/dev/null 2>&1; check "partial exit" "$?" 0
+check "runs after partial" "$(q 'select count(*) from runs')" 2
+rm "$tmp/probe-partial"
+
+# A hung probe is stopped: non-zero, nothing written.
+touch "$tmp/probe-hangs"; sleep 1
+start=$(date +%s)
+PERF_JOURNAL_TIMEOUT=2 ./perf-journal collect >/dev/null 2>&1 && { echo "FAIL hung probe exited 0"; fail=1; }
+[ $(( $(date +%s) - start )) -lt 15 ] || { echo "FAIL hung probe not stopped"; fail=1; }
+check "runs after hang" "$(q 'select count(*) from runs')" 2
+[ -e "$tmp/probe-termed" ] || { echo "FAIL hung probe killed without SIGTERM"; fail=1; }
+rm "$tmp/probe-hangs"
+
+# No CPU sample: Sophos load unknown, not zero.
+touch "$tmp/probe-nocpu"; sleep 1
+./perf-journal collect >/dev/null 2>&1; check "nocpu exit" "$?" 0
+check "nocpu stored as unknown" "$(q 'select count(*) from runs where sophos_cpu_avg is null and sophos_cpu_max is null')" 1
+rm "$tmp/probe-nocpu"
+
+# /Volumes/sourcecode unmounted: measure the rest.
+sleep 1
+PERF_JOURNAL_SOURCE="$tmp/nope" ./perf-journal collect >/dev/null 2>&1; check "no source exit" "$?" 0
+grep -q 'source=' "$tmp/probe-args" && { echo "FAIL missing source dir passed to the probe"; fail=1; }
+
+exit $fail

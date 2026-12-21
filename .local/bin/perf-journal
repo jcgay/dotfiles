@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""perf-journal: record this Mac's stalls and Sophos load while I am at it, and chart them.
+
+collect  (launchd fr.jcgay.perf-journal, every 10 min): skips when idle, else one run into the db.
+report   writes a self-contained HTML page for the IT desk.
+Design: ~/docs/superpowers/specs/2026-12-21-perf-journal-design.md
+"""
+import argparse
+import os
+import re
+import sqlite3
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = os.path.expanduser("~")
+DB = os.environ.get("PERF_JOURNAL_DB", os.path.join(HOME, ".local/state/perf-journal/perf.db"))
+PROBE = os.environ.get("PERF_JOURNAL_PROBE", "/Users/jcgay/.local/share/toolsmith/tools/bin/stall-probe")
+SOURCE = os.environ.get("PERF_JOURNAL_SOURCE", "/Volumes/sourcecode")  # excluded from Sophos scanning
+# launchd starts no new run while one hangs: a stuck child would end the journal silently
+TIMEOUT = int(os.environ.get("PERF_JOURNAL_TIMEOUT", "180"))
+IDLE_LIMIT = 300  # seconds without keyboard or mouse: I am away, measure nothing
+LATENCY_METRICS = ("exec", "sleep", "exec:source", "exec:home")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (ts TEXT PRIMARY KEY, load1 REAL, load5 REAL, load15 REAL, idle_s REAL,
+  late_auth INTEGER, sophos_cpu_avg REAL, sophos_cpu_max REAL, osquery_pids INTEGER);
+CREATE TABLE IF NOT EXISTS metrics (ts TEXT, metric TEXT, n INTEGER, median REAL, p95 REAL, max REAL,
+  over1s INTEGER, PRIMARY KEY (ts, metric));
+CREATE TABLE IF NOT EXISTS procs (ts TEXT, pid INTEGER, ppid INTEGER, command TEXT, cpu REAL);
+"""
+
+
+def run(cmd):
+    return subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=TIMEOUT).stdout
+
+
+def idle_seconds():
+    m = re.search(r'"HIDIdleTime" = (\d+)', run(["ioreg", "-c", "IOHIDSystem"]))
+    if not m:
+        raise RuntimeError("no HIDIdleTime in ioreg output")
+    return int(m.group(1)) / 1e9
+
+
+def load():
+    return tuple(float(x) for x in run(["sysctl", "-n", "vm.loadavg"]).strip("{} \n").split()[:3])
+
+
+def top_snapshot():
+    """Rows of top's second sample (the first has no CPU deltas): (pid, ppid, command, cpu)."""
+    out = run(["top", "-l", "2", "-s", "3", "-o", "cpu", "-n", "15", "-stats", "pid,ppid,command,cpu"])
+    lines = out.splitlines()
+    start = max(i for i, l in enumerate(lines) if l.split()[:1] == ["PID"]) + 1
+    rows = []
+    for l in lines[start:]:
+        f = l.split()
+        if len(f) >= 4 and f[0].isdigit():
+            rows.append((int(f[0]), int(f[1]), " ".join(f[2:-1]), float(f[-1].rstrip("+-*"))))
+    return rows
+
+
+def late_auth():
+    out = run(["log", "show", "--last", "10m", "--style", "compact", "--predicate",
+               'eventMessage CONTAINS "AUTH_TIMEOUT" OR eventMessage CONTAINS "AUTH_EXPIRED"'])
+    return sum(1 for l in out.splitlines() if "type:0" in l)
+
+
+def probe():
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "probe.tsv")
+        dirs = ["--dir", "source=" + SOURCE] if os.path.isdir(SOURCE) else []  # unmounted: measure the rest
+        cache = os.path.join(HOME, ".cache")
+        os.makedirs(cache, exist_ok=True)  # stall-probe refuses a missing --dir
+        p = subprocess.Popen([PROBE, "--duration", "60", *dirs, "--dir", "home=" + cache,
+                              "--cpu-match", "sophos", "--out", out], stdout=subprocess.DEVNULL)
+        try:
+            p.wait(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            p.terminate()  # SIGTERM: stall-probe removes its folders, which SIGKILL would leave behind
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+            raise
+        rows = []
+        if os.path.exists(out):
+            with open(out) as f:
+                rows = [l.rstrip("\n").split("\t") for l in f][1:]
+        # stall-probe exits 1 when one measurement failed but still writes the others: keep them,
+        # the runs that fail that way are the bad ones
+        if p.returncode not in (0, 1) or not rows:
+            raise RuntimeError("stall-probe exited %d with %d samples" % (p.returncode, len(rows)))
+    return [(m, float(v)) for _, m, v in rows]
+
+
+def p95(values):
+    s = sorted(values)
+    return s[max(0, -(-95 * len(s) // 100) - 1)]  # nearest rank
+
+
+def connect():
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    conn = sqlite3.connect(DB, timeout=30)
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def collect(_args):
+    idle = idle_seconds()
+    if idle > IDLE_LIMIT:
+        print("idle %ds, skipped" % idle)
+        return 0
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S")
+    loads = load()
+    procs = top_snapshot()  # before the probe: its new scripts wake XProtect and Spotlight
+    late = late_auth()
+    samples = probe()
+    series = {}
+    for m, v in samples:
+        series.setdefault(m, []).append(v)
+    total = series.get("cpu:total")  # missing when stall-probe's ps failed: unknown, not idle
+    osquery = {m for m in series if m.startswith("cpu:SophosOSQuery[")}
+    with connect() as conn:
+        conn.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)",
+                     (ts, *loads, idle, late, total and statistics.mean(total), total and max(total), len(osquery)))
+        for m in LATENCY_METRICS:
+            v = series.get(m)
+            if v:
+                conn.execute("INSERT INTO metrics VALUES (?,?,?,?,?,?,?)",
+                             (ts, m, len(v), statistics.median(v), p95(v), max(v), sum(x > 1000 for x in v)))
+        conn.executemany("INSERT INTO procs VALUES (?,?,?,?,?)", [(ts, *p) for p in procs])
+    print("%s recorded: sophos %s avg, worst launch %.0f ms"
+          % (ts, "%.0f%%" % statistics.mean(total) if total else "unknown", max(series.get("exec", [0]))))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="perf-journal", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("collect", help="one measurement run (skipped when idle)").set_defaults(fn=collect)
+    args = ap.parse_args()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
