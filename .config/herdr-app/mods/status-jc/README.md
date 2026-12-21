@@ -41,6 +41,7 @@ Chaque tour (Surveillance, merge armé, « Travailler dessus », squash) relit d
 Un tour prend un bail `shared("pr-watch-lease")`, renouvelé à chaque PR : si une autre copie du mod en tient un de moins de 4 min, le tour ne fait rien, et un tour qui a perdu le sien (lectures de plus de 4 min) s'arrête sans rien écrire. Chaque tour a son propre id de bail. Après 10 min, un tour encore en cours (un `exec` jamais revenu, vu après une veille du Mac) n'empêche plus le suivant de démarrer : celui-ci prend le bail s'il n'a pas été renouvelé depuis 4 min, sinon il ne fait rien et le tour lent finit et écrit son résultat. L'ancien tour, s'il reprend sans le bail, s'arrête au retour de son `exec` sans lancer d'agent, fermer d'onglet ni écrire le journal ou le registre. L'interrupteur est relu en direct : couper la surveillance pendant un tour arrête ses lancements, ses squashes et ses fermetures d'onglets. Il lit ensuite :
 
 - `gh search prs --author=@me --state=open --owner=<o1> --owner=<o2> … --updated=>=<aujourd'hui - 7 j>`, un `--owner` par propriétaire de `owners` dans `~/.config/herdr-app/config.json` : une PR sans activité depuis 7 jours sort de la liste (et du panneau) ;
+- les PR **adoptées** : les clés `owner/repo#N` de `~/.config/herdr-app/watch-adopted.json` (gitignoré), que le bouton « Surveiller cette PR » du panneau `pr` écrit pour une PR dont je ne suis pas l'auteur. Chacune que la recherche n'a pas trouvée et dont le propriétaire est dans `owners` est lue par `gh pr view` ; ouverte, elle rejoint la liste sans la limite des 7 jours et suit ensuite le même circuit que les miennes (rebase, squash et merge armé compris) ; mergée ou fermée, elle sort du fichier ; une lecture en échec la garde. Le fichier n'est réécrit que s'il n'a pas changé depuis sa lecture (`writeTextFile` avec le texte lu) : un clic du panneau pendant le tour l'emporte, la PR sort au tour suivant ;
 - pour chaque PR, `gh pr view --json ...` (checks, commentaires, reviews) et `gh api .../commits/<sha>/check-runs` (Sonar) ;
 - pour chaque dépôt, son clone local (dossiers des spaces locaux et de leurs panes, `~/dev/agents-worktree/<repo>/*`, `/Volumes/sourcecode/<repo>`, reconnu par son remote `origin`), s'il a une CI (`Jenkinsfile` ou `.github/workflows/`), une section `## Demo` dans `AGENTS.md` ou `CLAUDE.md`, le contrat QA (`.agents/qa/README.md`, que lit le skill `testing-pull-requests` de harnais, compté seulement si ce skill est installé dans `~/.claude/harnais`, classe `Work`) et un dossier `karadoc/`. Tout est lu avec git sur la branche de base de chaque PR au dernier fetch (`origin/<base>`, fetchée une fois si le clone ne l'a pas encore ; sinon, fetch en échec, la branche par défaut : `origin/HEAD`, `origin/main`, `origin/master`), jamais sur la branche checkout. Ce qui a été lu est gardé en mémoire tant que la branche de base reste sur le même commit (`cache.facts`) : un tour sans nouveau commit ne lance que 3 `git` par dépôt (son remote, ses branches `origin`, ses worktrees), car Sophos peut bloquer chaque lancement de programme. Une lecture en échec n'est pas gardée : le tour reprend la réponse du commit précédent s'il en a une, et relit au tour suivant. Pourquoi pas la branche checkout : le clone peut être sur une PR qui ajoute le premier `Jenkinsfile`, et le dépôt n'a pas de CI tant qu'elle n'est pas mergée.
 
@@ -134,6 +135,7 @@ Pas d'autre ménage : la surveillance ne supprime aucun worktree (`wt-prune` ret
 ```js
 {
   on: false,          // interrupteur Surveillance ; un registre neuf démarre coupé
+  me: "jcgay",        // mon login gh, pour le bouton « Surveiller cette PR » du panneau
   paused: ["owner/repo#N"],
   at: 1763300000000,  // début du dernier tour (ms)
   every: 120000,      // période des tours ; next : quand le minuteur lance le suivant ; running: true pendant un tour (bandeau du panneau)
@@ -150,6 +152,7 @@ Pas d'autre ménage : la surveillance ne supprime aucun worktree (`wt-prune` ret
   prs: {
     "owner/repo#N": {
       url, title, head,                  // dernier commit de tête vu
+      author,                            // login de l'auteur (gardé pendant une erreur de lecture) : « de <auteur> » dans le panneau
       attempts: { jenkins: 0, sonar: 0 },
       told: { jenkins: false, sonar: false }, // toast « à toi » déjà montré
       seen: { jenkins: false, sonar: false }, // ce check a déjà rapporté sur la PR

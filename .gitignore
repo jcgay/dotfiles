@@ -18,3 +18,6 @@
 # Herdr: type stubs and editor config it writes into every mod.
 /.config/herdr-app/mods/*/gpui-kit.d.ts
 /.config/herdr-app/mods/*/jsconfig.json
+
+# PRs adopted into the PR watch, written by the pr mod: per machine.
+/.config/herdr-app/watch-adopted.json

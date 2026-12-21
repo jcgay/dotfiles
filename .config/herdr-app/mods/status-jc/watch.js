@@ -123,7 +123,7 @@ export function signalsOf(view, checkRuns, me) {
     took: run.started_at && run.completed_at ? Date.parse(run.completed_at) - Date.parse(run.started_at) : null,
   };
   return {
-    key: `${view.repo}#${view.number}`, repo: view.repo, number: view.number, url: view.url, title: view.title,
+    key: `${view.repo}#${view.number}`, repo: view.repo, number: view.number, url: view.url, title: view.title, author: view.author?.login ?? null,
     branch: view.headRefName, head: view.headRefOid, draft: Boolean(view.isDraft), base: view.baseRefName,
     approved: view.reviewDecision === "APPROVED", changesRequested: view.reviewDecision === "CHANGES_REQUESTED", fixups: fixups(view.commits),
     conflict: { CONFLICTING: true, MERGEABLE: false }[view.mergeable] ?? null, // null: GitHub is still computing it
@@ -312,6 +312,7 @@ export function decide(s, entry, tab, ctx) {
   e.told = { jenkins: false, sonar: false, ...e.told };
   e.url = s.url;
   e.title = s.title;
+  e.author = s.author ?? e.author ?? null; // a read error has none: keep the last one
   const out = (label, why, launch = null, toast = null) => ({ entry: { ...e, label, why }, launch, toast });
 
   // errorRounds: rounds in a row GitHub could not read this PR; the journal waits for the second (a blip is not news).

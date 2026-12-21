@@ -1,16 +1,17 @@
 // One round of the PR watch: gh, git and Herdr side effects around the pure decisions of watch.js.
-import { exec, spaces, agents, panes, machines, run, notify, home, shared, setShared } from "herdr";
+import { exec, spaces, agents, panes, machines, run, notify, home, shared, setShared, appHome, readTextFile, writeTextFile } from "herdr";
 import { randomUUID } from "crypto";
 import { watchPath, errorLine } from "./open.js";
 import { roundLines, searchLine } from "./journal.js";
 import { appendJournal } from "./journal-file.js";
 import { readHint, searchSince, ownerArgs, refsOf, signalsOf, withRiskTree, decide, emptyEntry, promptFor, repoOfRemote, undoLaunch, holdingTabs, karadocHeld, karadocHolder, appTaken, closing, stoppedQa, freshTabs, checkoutBases, checkoutsOf, draftShown, watchedNow, asideDrafts, LABELS } from "./watch.js";
 import { bandOf, measure, addSamples, clockOf, workOf } from "./pipeline.js";
+import { parseAdopted, adoptedToRead, settleAdopted } from "./adopted.js";
 
 const MAX_AGENTS = 3; // default; the PR panel's header sets pr-watch.maxAgents
 const LEASE = "pr-watch-lease";
 const LEASE_MS = 240000; // a round older than this died without clearing its lease
-const VIEW_FIELDS = "number,title,url,isDraft,headRefName,headRefOid,statusCheckRollup,comments,reviews,mergeable,baseRefName,reviewDecision,commits";
+const VIEW_FIELDS = "number,title,author,url,isDraft,headRefName,headRefOid,statusCheckRollup,comments,reviews,mergeable,baseRefName,reviewDecision,commits";
 
 
 // A program's stdout; a nonzero exit throws its first stderr line.
@@ -283,6 +284,24 @@ export async function round(registry, cache = {}, owners) {
   }
 }
 
+// The open PRs of other authors adopted from the PR panel, read past the search's 7 days; a merged or closed one leaves
+// the file. A failed read keeps its key and joins the round (settleAdopted). The file changed meanwhile (the panel wrote it): the next round drops them.
+async function adoptedPrs(found, owners) {
+  const path = `${appHome()}/watch-adopted.json`;
+  const text = await readTextFile(path).catch(() => null);
+  const keys = parseAdopted(text);
+  const read = await Promise.all(adoptedToRead(keys, found.map((pr) => `${pr.repository.nameWithOwner}#${pr.number}`), owners).map(async (a) => {
+    try {
+      return { ...a, pr: JSON.parse(await sh("gh", ["pr", "view", String(a.number), "-R", a.repo, "--json", "number,state,updatedAt"])) };
+    } catch {
+      return { ...a, pr: null };
+    }
+  }));
+  const { keep, found: adopted } = settleAdopted(keys, read);
+  if (keep.length < keys.length) await writeTextFile(path, JSON.stringify(keep), text).catch(() => {});
+  return adopted;
+}
+
 async function roundUnderLease(registry, cache, at, owners, leaseId) {
   // Read after every long await: a round main.js gave up on as stuck must not launch, close tabs or write once it resumes.
   const held = () => shared(LEASE)?.id === leaseId;
@@ -291,6 +310,7 @@ async function roundUnderLease(registry, cache, at, owners, leaseId) {
     cache.me ??= (await sh("gh", ["api", "user", "--jq", ".login"])).trim();
     found = JSON.parse(await sh("gh", ["search", "prs", "--author=@me", "--state=open", ...ownerArgs(owners),
       `--updated=>=${searchSince(new Date())}`, "--json", "number,repository,updatedAt"]));
+    found.push(...await adoptedPrs(found, owners));
   } catch (e) {
     // The common outage (network, gh logged out) stops here, before any PR: the journal hears of it on its second round.
     const searchFails = (registry.searchFails ?? 0) + 1;
@@ -430,6 +450,6 @@ async function roundUnderLease(registry, cache, at, owners, leaseId) {
   // For the panel's header: the watch agents at the end of the round and the one holding karadoc.
   const busy = [...new Set([...heldTabs(all), ...launched])];
   // journalOn: `on` as this round saw it, so the next round writes a switch made in between.
-  return { ...registry, prs, hidden, aside, error: null, searchFails: 0, at, journalOn: registry.on, durations, sonarRepos: [...sonarRepos],
+  return { ...registry, me: cache.me, prs, hidden, aside, error: null, searchFails: 0, at, journalOn: registry.on, durations, sonarRepos: [...sonarRepos],
     agents: { busy: busy.length, max: maxAgents() }, karadoc: karadocHolder(busy, karadocPrs, roundPrs) };
 }

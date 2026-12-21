@@ -67,6 +67,8 @@ test("signalsOf combines Jenkins, Sonar and markers", () => {
     { name: "SonarCloud Code Analysis", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-11-20T10:00:00Z", completedAt: "2026-11-20T10:09:00Z" }] };
   assert.equal(signalsOf(actions, [], "jcgay").ciTook, 300000, "first start to last end of the CI checks, Sonar aside");
   assert.equal(signalsOf(view, [], "jcgay").ciTook, null);
+  assert.equal(s.author, null, "no author read");
+  assert.equal(signalsOf({ ...view, author: { login: "vidal-rm" } }, [], "jcgay").author, "vidal-rm", "an adopted PR's author");
   assert.equal(s.pending, false);
   assert.equal(s.error, null);
   assert.equal(signalsOf({ ...view, statusCheckRollup: [] }, [], "jcgay").sonar, null);
@@ -741,6 +743,12 @@ test("decide: a read error says why it failed and counts its rounds", () => {
   const r = decide({ error: "HTTP 401: Bad credentials" }, { ...emptyEntry(), errorRounds: 1 }, { exists: false }, {});
   assert.equal(r.entry.why, "lecture de la PR sur GitHub impossible : connexion gh expirée, lance gh auth status");
   assert.equal(r.entry.errorRounds, 2);
+});
+
+test("decide keeps the PR's author, also through a read error", () => {
+  const r = decide(green({ author: "vidal-rm" }), at(), NO_TAB, CTX);
+  assert.equal(r.entry.author, "vidal-rm");
+  assert.equal(decide({ error: "HTTP 502" }, r.entry, { exists: false }, {}).entry.author, "vidal-rm");
 });
 
 test("jenkinsConsole: the build's console from its check URL", async () => {
