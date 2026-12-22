@@ -43,8 +43,13 @@ export function longJobs(repo, jobLsJson, folder) {
 
 // The answers of the listing calls, one per repo → the jobs read each round: Jenkins' `jk job ls`, or without
 // Jenkins the long branches of `gh api repos/<repo>/branches --jq '.[].name'`, each read with its own gh run list.
+// An answer marked `actions` is the branches of a repo read from Actions although Jenkins is configured.
+// Jenkins reads only jenkins.owner's repos: its folder names a repo without its owner, so another owner's homonym
+// would read the wrong builds. A repo of that owner without a Jenkins folder (jk 404) goes to Actions too.
+export const onJenkins = (repo, jenkins) => Boolean(jenkins?.folder) && (!jenkins.owner || repo.startsWith(`${jenkins.owner}/`));
+export const noJenkinsFolder = (r) => r.code !== 0 && jkReached(r);
 export const jobsOf = (repos, ls, folder) => repos.flatMap((repo, i) => ls[i]?.code !== 0 ? []
-  : folder ? longJobs(repo, ls[i].stdout, folder)
+  : folder && !ls[i].actions ? longJobs(repo, ls[i].stdout, folder)
   : ls[i].stdout.split("\n").filter(isLong).map((branch) => ({ repo, branch })));
 
 const RED = ["FAILURE", "UNSTABLE", "ABORTED"];

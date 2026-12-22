@@ -169,6 +169,25 @@ test("jobsOf: Jenkins jobs, or without Jenkins the repo's long branches from gh 
   const branches = [{ code: 0, stdout: "main\nfeat/x\nrelease/v2\n" }, { code: 1, stdout: "" }];
   assert.deepEqual(jobsOf(["o/x", "o/y"], branches, undefined), [{ repo: "o/x", branch: "main" }, { repo: "o/x", branch: "release/v2" }]);
   assert.deepEqual(jobsOf(["o/x"], [], undefined), []);
+  // With Jenkins, a repo without a Jenkins folder (its jk 404 replaced by gh api branches) is read from Actions.
+  const mixed = [jenkins[0], { code: 0, stdout: "master\nfeat/y\n", actions: true }];
+  assert.deepEqual(jobsOf(["o/vira", "v/atom"], mixed, "f"), [{ repo: "o/vira", branch: "master", jobPath: "f/vira/master" }, { repo: "v/atom", branch: "master" }]);
+});
+
+test("onJenkins: only the Jenkins owner's repos, and every repo when no owner is set", async () => {
+  const { onJenkins } = await import("./ci-model.js");
+  assert.equal(onJenkins("sv/foo", { folder: "f", owner: "sv" }), true);
+  // Its folder names a repo without its owner: another owner's homonym would read the wrong builds.
+  assert.equal(onJenkins("vc/foo", { folder: "f", owner: "sv" }), false);
+  assert.equal(onJenkins("vc/foo", { folder: "f" }), true);
+  assert.equal(onJenkins("sv/foo", undefined), false);
+});
+
+test("noJenkinsFolder: a 404 goes to Actions, Jenkins down does not", async () => {
+  const { noJenkinsFolder } = await import("./ci-model.js");
+  assert.equal(noJenkinsFolder({ code: 1, stderr: "404 Not Found" }), true);
+  assert.equal(noJenkinsFolder({ code: 1, stderr: "dial tcp: i/o timeout" }), false);
+  assert.equal(noJenkinsFolder({ code: 0, stderr: "" }), false);
 });
 
 test("jkReached: gh's 404 counts as an answer too", () => {

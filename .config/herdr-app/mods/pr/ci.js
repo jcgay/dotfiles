@@ -1,4 +1,4 @@
-// The CI panel (view "ci"): the last Jenkins build (GitHub Actions runs when config.json has no jenkins) of each
+// The CI panel (view "ci"): the last Jenkins build (GitHub Actions runs when config.json has no jenkins or the repo no Jenkins folder) of each
 // long-lived branch of the repos I contributed to this week.
 // main.js delegates to it; it asks gh and jk only when main.js calls refresh (panel shown).
 // Design: ~/.config/herdr-app/docs/2026-11-24-ci-watch-design.md, 2026-11-24-herdr-config-design.md
@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, run, spaces, panes, home, appHome, readTextFile } from "herdr";
 import { minutes, readableOf } from "./model.js";
-import { CONFIG_ERROR, parseConfig, repoLabel, RUN_FIELDS, actionsRows, jobsOf, sinceDate, reposOf, rowOf, fixOf, groups, jenkinsDown, fixBranch, fixPrompt, worktrees, remoteRepo, jkReached, listComplete, switchedPath, errorLine } from "./ci-model.js";
+import { CONFIG_ERROR, parseConfig, repoLabel, RUN_FIELDS, actionsRows, jobsOf, sinceDate, reposOf, rowOf, fixOf, groups, jenkinsDown, fixBranch, fixPrompt, worktrees, remoteRepo, jkReached, noJenkinsFolder, onJenkins, listComplete, switchedPath, errorLine } from "./ci-model.js";
 
 const LIST_MS = 15 * 60000; // repos and their jobs change little: asked again after this, or on « rafraîchir »
 const RESULT = { SUCCESS: "ok", FAILURE: "échec", UNSTABLE: "instable", ABORTED: "abandonné" };
@@ -58,7 +58,7 @@ export class Ci {
     if (error) { this.error = CONFIG_ERROR; return; }
     const owners = config.owners, folder = config.jenkins?.folder;
     // Another source (owners, Jenkins or Actions): the cached lists belong to the old one.
-    const source = `${owners.join()}|${folder ?? ""}`;
+    const source = `${owners.join()}|${folder ?? ""}|${config.jenkins?.owner ?? ""}`;
     if (source !== this.source) { this.source = source; this.owners = owners; this.repos = null; this.jobs = []; this.groups = []; this.fixes = {}; }
     for (const [k, at] of Object.entries(this.noteAt)) if (now - at > NOTE_MS) { delete this.notes[k]; delete this.noteAt[k]; }
     if (force || this.repos === null || now - this.listedAt > LIST_MS) {
@@ -66,12 +66,14 @@ export class Ci {
       const [prs, commits] = await Promise.all([q("prs", "merged-at"), q("commits", "committer-date")]);
       if (prs.code !== 0 && commits.code !== 0) throw new Error(firstLine(prs.stderr) || "gh search : échec");
       const repos = reposOf(prs.stdout, commits.stdout);
-      // A repo without a Jenkins folder answers 404: it drops out. Without Jenkins, its long branches.
-      const ls = await Promise.all(repos.map((r) => folder ? call("jk", ["job", "ls", `${folder}/${r.split("/")[1]}`, "--json"])
-        : call("gh", ["api", `repos/${r}/branches`, "--paginate", "--jq", ".[].name"])));
-      if (folder) jk.push(...ls.map((r) => ({ ok: jkReached(r) })));
-      // Without Jenkins, a repo whose branches could not be read would drop out silently.
-      const lost = folder ? null : ls.find((r) => !jkReached(r));
+      // A repo off Jenkins (another owner, no Jenkins folder, no Jenkins at all): its long branches, read from GitHub Actions.
+      const branches = (r) => call("gh", ["api", `repos/${r}/branches`, "--paginate", "--jq", ".[].name"]);
+      const jkLs = await Promise.all(repos.map((r) => onJenkins(r, config.jenkins) ? call("jk", ["job", "ls", `${folder}/${r.split("/")[1]}`, "--json"]) : null));
+      jk.push(...jkLs.filter(Boolean).map((r) => ({ ok: jkReached(r) })));
+      const ls = await Promise.all(repos.map(async (r, i) => jkLs[i] && !noJenkinsFolder(jkLs[i]) ? jkLs[i]
+        : { ...(await branches(r)), actions: Boolean(folder) }));
+      // A repo whose branches could not be read would drop out silently.
+      const lost = ls.find((r) => (!folder || r.actions) && !jkReached(r));
       if (lost) ghError = `gh api branches : ${firstLine(lost.stderr) || "échec"}`;
       // An incomplete answer (rate limit, a jk timeout) is used only when nothing better is known, and asked again next round.
       const complete = listComplete([prs, commits], ls);
@@ -81,20 +83,20 @@ export class Ci {
       }
       if (complete) this.listedAt = now;
     }
-    let rows;
-    if (folder) {
-      const runs = await Promise.all(this.jobs.map((j) => call("jk", ["run", "ls", j.jobPath, "--limit", "1", "--json"])));
-      jk.push(...runs.map((r) => ({ ok: jkReached(r) })));
-      rows = this.jobs.map((j, i) => runs[i].code === 0 ? rowOf(j, runs[i].stdout, now) : null).filter(Boolean);
-    } else {
+    // A Jenkins job has a jobPath; the others are GitHub Actions branches.
+    const jkJobs = this.jobs.filter((j) => j.jobPath), ghJobs = this.jobs.filter((j) => !j.jobPath);
+    const [jkRuns, ghRuns] = await Promise.all([
+      Promise.all(jkJobs.map((j) => call("jk", ["run", "ls", j.jobPath, "--limit", "1", "--json"]))),
       // Per branch and bounded by date, not by count: PR runs over the whole repo, or an hourly cron (168 runs a week),
       // would push a rarer workflow's last run past any --limit.
-      const runs = await Promise.all(this.jobs.map((j) => call("gh", ["run", "list", "-R", j.repo, "--branch", j.branch,
-        "--created", `>=${sinceDate(now)}`, "--limit", "1000", "--json", RUN_FIELDS])));
-      rows = this.jobs.flatMap((j, i) => runs[i].code === 0 ? actionsRows(j.repo, runs[i].stdout, now) : []);
-      const failed = runs.find((r) => r.code !== 0);
-      if (failed) ghError ??= `gh run list : ${firstLine(failed.stderr) || "échec"}`;
-    }
+      Promise.all(ghJobs.map((j) => call("gh", ["run", "list", "-R", j.repo, "--branch", j.branch,
+        "--created", `>=${sinceDate(now)}`, "--limit", "1000", "--json", RUN_FIELDS]))),
+    ]);
+    jk.push(...jkRuns.map((r) => ({ ok: jkReached(r) })));
+    const failed = ghRuns.find((r) => r.code !== 0);
+    if (failed) ghError ??= `gh run list : ${firstLine(failed.stderr) || "échec"}`;
+    const rows = [...jkJobs.map((j, i) => jkRuns[i].code === 0 ? rowOf(j, jkRuns[i].stdout, now) : null).filter(Boolean),
+      ...ghJobs.flatMap((j, i) => ghRuns[i].code === 0 ? actionsRows(j.repo, ghRuns[i].stdout, now) : [])];
     const red = [...new Set(rows.filter((r) => r.state === "ko").map((r) => r.repo))];
     const fixes = {};
     await Promise.all(red.map(async (repo) => {
@@ -107,7 +109,8 @@ export class Ci {
       for (const r of rows.filter((x) => x.repo === repo && x.state === "ko")) fixes[rowKey(r)] = fixOf(r, open, trees);
     }));
     this.groups = groups(rows); this.fixes = fixes;
-    this.error = jenkinsDown(jk) ? "Jenkins injoignable (VPN ?)" : ghError;
+    // Both: off VPN, a gh error would otherwise hide why the Actions rows are gone.
+    this.error = [jenkinsDown(jk) && "Jenkins injoignable (VPN ?)", ghError].filter(Boolean).join(" · ") || null;
   }
 
   // The branches checked out in the repo's local worktrees (none without a clone); kept for « fix en cours ».
