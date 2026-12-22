@@ -249,11 +249,11 @@ if claude --version &>/dev/null; then
     "$settings" > "$settings.tmp" && mv "$settings.tmp" "$settings" \
     || { rm -f "$settings.tmp"; echo "⚠️  $settings illisible — lecture des AGENTS.md non activée."; }
 
-  # Serveurs MCP bloqués partout : celui de SonarQube, et les connecteurs claude.ai jamais connectés
+  # Serveurs MCP bloqués partout : celui de SonarQube, et les connecteurs claude.ai dont je ne me sers pas
   # (les couper dans /mcp ne vaut que pour le dossier courant, donc à refaire dans chaque worktree).
-  # En rallumer un : l'enlever ici et de ~/.claude/settings.json. https://code.claude.com/docs/en/managed-mcp
+  # /mcp ne peut pas en rallumer un : l'enlever de ~/.claude/settings.json (relu à chaud), et d'ici pour de bon. https://code.claude.com/docs/en/managed-mcp
   jq '.deniedMcpServers = ((.deniedMcpServers // []) + ($ARGS.positional | map({serverName: .})) | unique)' \
-    "$settings" --args sonarqube "claude.ai "{Adobe,Asana,Box,Canva,Consensus,Datadog,Docusign,Figma,HubSpot,Intercom,Linear,"Microsoft 365",Salesforce,"Salesforce RO",Teamtailor,Trello,Wrike,monday.com} \
+    "$settings" --args sonarqube "claude.ai "{Adobe,Asana,Box,Canva,"Claude Docs","Clinical Trials",Consensus,Datadog,Docusign,Figma,Gmail,"Google Calendar",HubSpot,Intercom,Linear,Meetings,"Microsoft 365",PubMed,Salesforce,"Salesforce RO",Teamtailor,Trello,Wrike,monday.com} \
     > "$settings.tmp" && mv "$settings.tmp" "$settings" \
     || { rm -f "$settings.tmp"; echo "⚠️  $settings illisible — serveurs MCP non bloqués."; }
 
