@@ -5,7 +5,7 @@ import type { AgentUsage } from '../types'
 import { BAR_WIDTH, emoji, modelName, rgb, tokens, windowFor } from './format'
 
 const agents = atom({ plugin: 'subagent-band', key: 'agents' } as const, {} as Record<string, AgentUsage>)
-// In $.state, not a module variable: a mod reload would reset it to the 200k guess.
+// In $.state, not a module variable: a mod reload would lose it, and with it the session's real window.
 const mainModel = atom({ plugin: 'subagent-band', key: 'mainModel' } as const, null as string | null)
 const LIVE = ['pending', 'running', 'waiting']
 

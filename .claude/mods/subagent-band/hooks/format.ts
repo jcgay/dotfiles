@@ -26,9 +26,12 @@ export function tokens(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 }
 
-// shortcut: the engine does not give a subagent's window; 1M for an explicit [1m] or the
-// session's own model (its window is known), else 200k. Upgrade if $ exposes it per agent.
+// shortcut: the engine does not give a subagent's window; the session's own model has a known one,
+// the others get their default: 200k up to Haiku 4.x, Sonnet 4.x and Opus 4.6, 1M since.
+// https://code.claude.com/docs/en/model-config#extended-context Ignores
+// CLAUDE_CODE_DISABLE_1M_CONTEXT. Upgrade if $ exposes it per agent.
 export function windowFor(model: string, mainModel: string | undefined, mainWindow: number): number {
   if (model.includes('[1m]')) return 1_000_000
-  return model === mainModel ? mainWindow : 200_000
+  if (model === mainModel) return mainWindow
+  return /(haiku|sonnet)-4|opus-4-[0-6]\b/.test(model) ? 200_000 : 1_000_000
 }
