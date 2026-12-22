@@ -34,5 +34,18 @@ playwright-cli -s=pr-demo close
 
 GitHub accepts `.webm` as it is. Do not convert it.
 
-Capture block for the comment: the scenario steps are enough. Add a
-screenshot only if the user asks.
+Besides the video, take a screenshot of each moment the PR changes, with
+`--compare` the same moment on both apps:
+`playwright-cli -s=pr-demo screenshot --filename <capture dir>/<moment>.png`
+(`<moment>-base.png` for the base). A reviewer reads a still at a glance,
+where a video has to be played.
+
+- Open each screenshot and check that it shows what it is for: the field
+  the scenario filled in and the message that answers it, in the same
+  image. One of them off screen: scroll it into view, or make the window
+  taller (`resize 1280 1100`), and take it again.
+
+Capture block for the comment: a table of the screenshots, one row per
+moment with a one-line caption (with `--compare`, one column for the base
+and one for the PR). Put it right after **Scenario**, before the 📹 block:
+the stills come first.

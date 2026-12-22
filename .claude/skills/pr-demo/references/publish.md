@@ -17,11 +17,13 @@ description. Keep GitHub's line breaks: each one shows in a comment.
 1. <step or request>
 2. ...
 
+<capture block from ui.md (its screenshots table)>
+
 📹 **Video**
 
 <user-attachments URL of the video, alone on its line>
 
-<capture block from ui.md, api.md or cli.md>
+<capture block from api.md or cli.md>
 
 <sub>Demo on a local run of the PR head<, compared with its base `<base sha short>`>. Not a test report.</sub>
 
@@ -36,8 +38,8 @@ description. Keep GitHub's line breaks: each one shows in a comment.
 - `--narrate`: add "🔊 with sound" to the 📹 line, so the reviewer unmutes it
   (GitHub's player starts muted). Upload the mixed `pr-<N>.webm`, never
   the `-raw` one.
-- Upload failed: replace the URL line with
-  ``> drag `<absolute path of the .webm>` here (edit this comment).``
+- Upload failed: replace the URL line (or the screenshot's cell) with
+  ``> drag `<absolute path of the file>` here (edit this comment).``
   The path is the only trace of the file once the agent's tab is closed.
 - The last line is `🤖 Jean-Claude`, after a blank line.
 
@@ -46,7 +48,8 @@ description. Keep GitHub's line breaks: each one shows in a comment.
 GitHub shows a video in a comment only when its file is on
 `github.com/user-attachments`, and only the web page uploads there. So drive
 the page to upload, read the link it writes, and submit nothing: the API
-posts the comment. Do it before writing the body, once per video file.
+posts the comment. Do it before writing the body, once per video or
+screenshot file (images go through the same steps).
 
 The browser profile `~/.cache/pr-demo-github-profile` holds the user's
 GitHub login. Never log in yourself.
