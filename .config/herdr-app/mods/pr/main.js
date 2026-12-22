@@ -633,7 +633,10 @@ export default class PullRequest extends View {
         // status-jc's « agent qa lancé sur 1a2b3c4d »: the commit goes to the tooltip, nobody reads a sha in passing.
         .when(Boolean(why) && !folded, (e) => e.child(div().id(`why-${k}`).text_size(11).text_color(t.dim).tooltip(why).child(why.replace(/ sur [0-9a-f]{7,40}\b/g, ""))))
         .when(actions.length > 0, (e) => e.child(h_flex().gap(6).flex_wrap().pt(4).children(actions)))
-        .when(Boolean(merges[k]?.refused && merges[k]?.error), (e) => e.child(div().text_size(11).text_color(red).child(`merge refusé : ${merges[k].error}`)))
+        // A refused merge, or what an armed one waits for (or its gh error): shown even on a folded ok row, a silent step
+        // can block it forever. A refusal always carries its error (merger.js); « merge armé » as state word is not repeated.
+        .when(Boolean(merges[k]?.why || merges[k]?.error), (e) => e.child(div().text_size(11).text_color(merges[k].error ? red : t.dim)
+          .child(`${merges[k].refused ? "merge refusé : " : label === "merge armé" ? "" : "merge armé : "}${merges[k].error ?? merges[k].why}`)))
         .when(Boolean(entry.error), (e) => e.child(div().text_size(11).text_color(red).child(entry.error)))
         .when(pending(k), (e) => e.child(div().text_size(11).text_color(t.dim).child("ouverture…")))
         .when(Boolean(squashes[k]) && squashes[k].state !== "error", (e) => e.child(squashLine(squashes[k], `squash-line-${k}`)))
