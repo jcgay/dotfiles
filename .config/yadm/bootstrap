@@ -160,7 +160,7 @@ if claude --version &>/dev/null; then
     # lapidaire (lecture des bases SQL Server BO) : `dot` installe sa CLI (uv tool, depuis Nexus) et son skill.
     claude plugin install sonarqube@claude-plugins-official || true
     # hooks sonar-secrets (après `sonar auth login`). integrate ajoute aussi le serveur MCP, retiré :
-    # un conteneur Docker par session pour ce que la CLI `sonar` fait déjà
+    # la CLI `sonar` fait déjà la même chose. `sonar update` le remet : deniedMcpServers (plus bas) le bloque.
     "$HOME/.local/share/sonarqube-cli/bin/sonar" integrate claude --non-interactive || true
     claude mcp remove sonarqube -s user || true
   fi
@@ -247,6 +247,14 @@ if claude --version &>/dev/null; then
   jq '.pluginConfigs["cc-plugin-agents-md@builtin"].options.instructionFiles //= "claude-md-and-agents-md"' \
     "$settings" > "$settings.tmp" && mv "$settings.tmp" "$settings" \
     || { rm -f "$settings.tmp"; echo "⚠️  $settings illisible — lecture des AGENTS.md non activée."; }
+
+  # Serveurs MCP bloqués partout : celui de SonarQube, et les connecteurs claude.ai jamais connectés
+  # (les couper dans /mcp ne vaut que pour le dossier courant, donc à refaire dans chaque worktree).
+  # En rallumer un : l'enlever ici et de ~/.claude/settings.json. https://code.claude.com/docs/en/managed-mcp
+  jq '.deniedMcpServers = ((.deniedMcpServers // []) + ($ARGS.positional | map({serverName: .})) | unique)' \
+    "$settings" --args sonarqube "claude.ai "{Adobe,Asana,Box,Canva,Consensus,Datadog,Docusign,Figma,HubSpot,Intercom,Linear,"Microsoft 365",Salesforce,"Salesforce RO",Teamtailor,Trello,Wrike,monday.com} \
+    > "$settings.tmp" && mv "$settings.tmp" "$settings" \
+    || { rm -f "$settings.tmp"; echo "⚠️  $settings illisible — serveurs MCP non bloqués."; }
 
   # Plugins et skills utiles seulement dans certains dépôts : coupés ici, le wrapper
   # ~/.local/bin/claude les rallume selon les fichiers du dépôt. Ces valeurs gagnent :
