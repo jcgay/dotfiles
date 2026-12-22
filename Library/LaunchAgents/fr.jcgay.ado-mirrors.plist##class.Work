@@ -6,12 +6,13 @@
 <dict>
 	<key>Label</key>
 	<string>fr.jcgay.ado-mirrors</string>
+	<!-- sourcier reads origin/HEAD of the Python ETL clones and never fetches them -->
 	<!-- the PAT is in the login keychain: security add-generic-password -U -a "$USER" -s ado-pat -w -->
 	<key>ProgramArguments</key>
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>date; ADO_PAT=$(security find-generic-password -s ado-pat -w) ./migrate.sh sync; rc=$?; echo "exit $rc"; date; /Users/jcgay/.local/bin/sourcier index; ri=$?; echo "sourcier index exit $ri"; [ $rc -ne 0 ] &amp;&amp; exit $rc; exit $ri</string>
+		<string>date; ADO_PAT=$(security find-generic-password -s ado-pat -w) ./migrate.sh sync; rc=$?; echo "exit $rc"; date; rf=0; for r in catalyseur cerner-flow; do git -C "$HOME/dev/$r" fetch origin || rf=1; done; echo "python fetch exit $rf"; /Users/jcgay/.local/bin/sourcier index; ri=$?; echo "sourcier index exit $ri"; [ $rc -ne 0 ] &amp;&amp; exit $rc; [ $ri -ne 0 ] &amp;&amp; exit $ri; exit $rf</string>
 	</array>
 	<key>WorkingDirectory</key>
 	<string>/Volumes/sourcecode/migration-azure</string>
