@@ -43,7 +43,11 @@ export async function squashRound(id) {
     if (wt.paused) throw new Error("PR mise en pause pendant la préparation : rien poussé");
     if (wt.busy) throw new Error(`tu travailles sur ${s.branch} dans ${wt.busy.split("/").pop()} (non poussé)`);
     if (wt.dirty) throw new Error("le worktree de surveillance a du travail non poussé");
-    if (await autosquash(wt.path, s)) return setEntry(key, null);
+    if (await autosquash(wt.path, s)) {
+      // The watch list's fixup count is the last round's: without a round now, its Squasher button stays up to ROUND_MS.
+      setShared("pr-watch-now", { at: Date.now() });
+      return setEntry(key, null);
+    }
     // shortcut: this agent's session is not kept in entry.sessions (the watch round owns them), so the git cell cannot reopen it; record it when that is wanted
     const tab = tabName(s.number, "squash");
     start(wt.path, tab, promptFor("squash", s));
