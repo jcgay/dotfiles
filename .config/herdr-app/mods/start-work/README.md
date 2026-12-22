@@ -28,7 +28,7 @@ Ce que tu peux taper :
 | `#5471`, ou l'URL `https://github.com/…/pull/5471` ou `…/issues/5471` | la PR n°5471 si elle existe, sinon l'issue |
 | autre texte | recherche Jira (`text ~`, tickets pas Done des projets du dépôt) et GitHub (issues ouvertes, `--search`), 20 de chaque au plus, puis une ligne « Sans ticket : <texte> » |
 
-Sous la liste : la **base** (la branche par défaut d'`origin/HEAD`, puis jusqu'à 4 `sprint-*` d'origin, les plus récentes d'abord ; clic pour choisir) et la **branche**, pré-remplie et modifiable. Un nom tapé à la main reste tant que tu ne changes pas de ligne. Sur une ligne PR, le champ est ignoré : une PR se reprend toujours sur sa propre branche.
+Sous la liste : la **base** (la branche par défaut d'`origin/HEAD`, remis à jour après le fetch par `git remote set-head origin --auto`, puis jusqu'à 4 `sprint-*` d'origin, les plus récentes d'abord ; clic pour choisir) et la **branche**, pré-remplie et modifiable. Un nom tapé à la main est nettoyé pendant la frappe (`branchName` : accents retirés, tout caractère que git ou un shell refuse devient un tiret, `..`, `//` et un `-` ou `.` en tête disparaissent) et reste tant que tu ne changes pas de ligne. Sur une ligne PR, le champ est ignoré : une PR se reprend toujours sur sa propre branche.
 
 Touches : `↑` `↓` choisissent (la liste boucle), `↵` dans l'un ou l'autre champ crée ou reprend, `esc` ferme. Un clic sur une ligne la choisit. Une ligne montre sa source (`JIRA`, `GH`, `PR`), son numéro et son titre ; pour Jira, en plus, l'assigné s'il n'est pas toi et l'état.
 

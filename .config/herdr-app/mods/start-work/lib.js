@@ -21,6 +21,14 @@ export function slug(text) {
   return s;
 }
 
+// A branch name typed by hand, cleaned as it is typed (from softwarevidal/harnais' start-work): accents
+// dropped, any run of characters git or a shell dislikes becomes one dash; ".." "//" and a leading "-"
+// or "." go as git refuses them. A trailing "/", "." or ".lock" stays: it is only a name being typed.
+export function branchName(text) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._/-]+/g, "-").replace(/-{2,}/g, "-")
+    .replace(/\.{2,}/g, ".").replace(/(^|\/)[-.]+/g, "$1").replace(/-*\/+/g, "/").replace(/^\//, "");
+}
+
 // The branch Créer or Reprendre uses: what the field says, except a PR, which only resumes its own.
 export function chosenBranch(item, typed) {
   return item?.kind === "pr" ? item.branch : typed.trim();

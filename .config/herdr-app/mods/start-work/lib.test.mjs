@@ -1,13 +1,25 @@
 // node --test ~/.config/herdr-app/mods/start-work/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slug, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf, switchedPath, errorLine, readableOf } from "./lib.js";
+import { slug, branchName, branchFor, chosenBranch, existingWork, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, promptFor, queryOf, switchedPath, errorLine, readableOf } from "./lib.js";
 
 test("a PR resumes on its own branch, whatever was typed", () => {
   const pr = { kind: "pr", number: 5471, title: "t", branch: "feat/x" };
   assert.equal(chosenBranch(pr, "feat/autre"), "feat/x");
   assert.equal(chosenBranch({ kind: "jira", key: "MM-1", title: "t" }, "  MM-1-mon-nom "), "MM-1-mon-nom");
   assert.equal(chosenBranch(null, " x "), "x");
+});
+
+test("branchName keeps a typed branch git- and shell-safe", () => {
+  assert.equal(branchName("feat/POSO-12 corriger  l'export"), "feat/POSO-12-corriger-l-export");
+  assert.equal(branchName("a`id`$(id);b|c\\d\tE_f"), "a-id-id-b-c-d-E_f");
+  assert.equal(branchName("-.x..y@{1}//z/.w"), "x.y-1/z/w");
+  assert.equal(branchName("wip/"), "wip/");
+  assert.equal(branchName("feat/./export"), "feat/export"); // pasted: the strip must not leave "//"
+  assert.equal(branchName("a/-/b"), "a/b");
+  assert.equal(branchName("-/x"), "x");
+  assert.equal(branchName(branchName("x/-.-/y")), branchName("x/-.-/y"));
+  assert.equal(branchName("fix/acce\u0300s"), "fix/acces"); // the accent typed apart, as macOS does
 });
 
 test("slug drops accents, emoji and punctuation", () => {

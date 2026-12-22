@@ -5,7 +5,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, focused, spaces, exec, appHome, readTextFile, notify } from "herdr";
-import { jiraOf, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices, queryOf, readableOf } from "./lib.js";
+import { jiraOf, branchName, branchFor, chosenBranch, parseQuery, jiraProjects, jql, parseJiraIssues, parseGhIssues, parseGhPr, existingWork, baseChoices, queryOf, readableOf } from "./lib.js";
 import { start, cmd, jira, myName } from "./work.js";
 
 const lines = (s) => s.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -38,7 +38,17 @@ export default class StartWork extends View {
     this.input.on("change", (_e, cx) => { this.error = ""; this.search(cx); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.go(cx));
     this.branch = InputState.new({ placeholder: "branche" });
-    this.branch.on("change", (_e, cx) => cx.notify());
+    this.branch.on("change", (_e, cx) => {
+      const text = this.branch.value(), clean = branchName(text);
+      // The prefilled name may be an existing branch git accepts as is (fix+cache): rewritten, Reprendre would become Créer.
+      if (clean !== text && text !== this.filled) {
+        // The cursor stays after what was typed, not at the end of the field.
+        const at = Math.min(branchName(text.slice(0, this.branch.selected_range().end)).length, clean.length);
+        this.branch.set_value(clean);
+        this.branch.set_selected_range({ start: at, end: at });
+      }
+      cx.notify();
+    });
     this.branch.on("submit", (_e, cx) => this.go(cx));
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new(); // keeps the row chosen with the arrows on screen
@@ -62,7 +72,9 @@ export default class StartWork extends View {
     // Only the bases and the branches need the fetch: the rest starts with it, and the search
     // shows as soon as the Jira projects are known. Starting still waits for the fetch (this.ready),
     // so a base is never an old origin/<branch>.
-    const fetched = exec("git", ["fetch", "--quiet", "origin"], { cwd: main, timeout: 60000 }).catch(() => null);
+    // set-head: origin/HEAD is set once at clone and goes stale when the remote's default branch changes.
+    const fetched = exec("git", ["fetch", "--quiet", "origin"], { cwd: main, timeout: 60000 })
+      .then(() => exec("git", ["remote", "set-head", "origin", "--auto"], { cwd: main, timeout: 30000 })).catch(() => null);
     if (this.jira) myName(this.jira).then((name) => { this.me = name; cx.notify(); }).catch(() => {});
     const refs = () => Promise.all([
       cmd("git", ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"], main).catch(() => ""),
