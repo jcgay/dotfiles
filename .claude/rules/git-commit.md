@@ -28,12 +28,34 @@ The commits made before the pull request get the trailer too. Before you
 open a pull request, and when one has just been opened another way, read
 `~/.claude/docs/pr-trailer.md` and follow it.
 
+## Sonar issues
+
+At the end of a task on a branch with an open pull request, and before
+you run `gh pr ready` or `gh pr create` without `--draft`, fix what you
+safely can of the SonarQube issues the change brings, so that no reviewer
+has to point them out.
+
+- The PR's Sonar check has finished on the current head (`gh pr checks`):
+  `sonar list issues -p <sonar.projectKey> --pull-request <N>`.
+- Otherwise: `sonar analyze agentic --base origin/<base branch> --force` (`--force`
+  skips the prompt it asks on a large change set).
+- Fix the issues in the lines the change touches when the fix keeps the
+  behavior: nested ternary, cognitive complexity, duplicated literal,
+  unused code, and so on.
+- Don't fix an issue whose fix could change the behavior (null handling,
+  exceptions, equality, concurrency, a public signature) or that the tests
+  don't cover, one outside the pull request's scope, or a false positive.
+  Name each one with the reason in your reply; I decide.
+- No Sonar in the repository (no Sonar check, no `sonar.projectKey`) or no
+  `sonar` CLI: skip the step and say so.
+
 ## Subject
 
 - English, imperative mood, no trailing period: `Fix unstable Epp choice in EPP alert couples`.
 - ~50 chars, never more than 72. Name the change, not the file touched.
 - No `conventional commits` prefix (`feat:`, `fix:`, `chore:`) unless the repo's
-  existing history already uses one — check `git log --oneline -20` first.
+  existing history already uses one — check `git log -5 --format=%B` first
+  (`--oneline` hides the body and its trailers).
 - Same for a ticket prefix (`RUNBO-1534: ...`): follow the repo, don't invent it.
 
 ## Body
