@@ -12,7 +12,7 @@
 	<array>
 		<string>/bin/sh</string>
 		<string>-c</string>
-		<string>date; ADO_PAT=$(security find-generic-password -s ado-pat -w) ./migrate.sh sync; rc=$?; echo "exit $rc"; date; rf=0; for r in catalyseur cerner-flow; do git -C "$HOME/dev/$r" fetch origin || rf=1; done; echo "python fetch exit $rf"; /Users/jcgay/.local/bin/sourcier index; ri=$?; echo "sourcier index exit $ri"; [ $rc -ne 0 ] &amp;&amp; exit $rc; [ $ri -ne 0 ] &amp;&amp; exit $ri; exit $rf</string>
+		<string>date; ADO_PAT=$(security find-generic-password -s ado-pat -w) ./migrate.sh sync; rc=$?; echo "exit $rc"; date; rf=0; for r in catalyseur cerner-flow ameli-medicam; do GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4' git -C "$HOME/dev/$r" fetch origin || rf=1; done; echo "python fetch exit $rf"; /Users/jcgay/.local/bin/sourcier index; ri=$?; echo "sourcier index exit $ri"; [ $rc -ne 0 ] &amp;&amp; exit $rc; [ $ri -ne 0 ] &amp;&amp; exit $ri; exit $rf</string>
 	</array>
 	<key>WorkingDirectory</key>
 	<string>/Volumes/sourcecode/migration-azure</string>
